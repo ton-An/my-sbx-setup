@@ -9,7 +9,7 @@ displayName: Mistral Vibe with this repo's kits
 version: "1.0.0"
 
 kits:
-    - ref: docker.io/sbx/vibe:2.25.5
+    - ref: ghcr.io/ton-an/my-sbx-setup/vibe:latest   # version: VIBE_VERSION in the workflow
     - ref: ghcr.io/ton-an/my-sbx-setup/vibe-config:latest
     - ref: ghcr.io/ton-an/my-sbx-setup/dep-docs:latest
     - ref: ghcr.io/ton-an/my-sbx-setup/vscode-tunnel:latest

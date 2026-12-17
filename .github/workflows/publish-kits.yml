@@ -1,5 +1,7 @@
 # Builds every kit folder (<kit>/<kit>.yaml) and pushes it to
 # ghcr.io/<owner>/<repo>/<kit>:latest, so the cloud can pull it.
+# Also builds Docker's Vibe kit (docker/sbx-kits-contrib, vibe/) with VIBE_VERSION below,
+# as ghcr.io/<owner>/<repo>/vibe:latest, because Docker's published image is older.
 # Sets (kind: set) go last, because they merge the kits pushed before them, and also go
 # to Docker Hub, the only registry the cloud pulls from. Needs the repo variable
 # DOCKERHUB_USERNAME and the secret DOCKERHUB_TOKEN (a Docker Hub access token).
@@ -13,6 +15,9 @@ on:
             - ".github/workflows/publish-kits.yml"
     workflow_dispatch:
 
+env:
+    VIBE_VERSION: 3.2.4   # the Vibe release, https://pypi.org/project/mistral-vibe/
+
 permissions:
     contents: read
     packages: write
@@ -22,6 +27,7 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v7
+            - uses: docker/setup-qemu-action@v3   # Vibe's arm64 build runs commands
             - uses: docker/setup-buildx-action@v3
             - uses: docker/login-action@v3
               with:
@@ -32,6 +38,17 @@ jobs:
               with:
                   username: ${{ vars.DOCKERHUB_USERNAME }}
                   password: ${{ secrets.DOCKERHUB_TOKEN }}
+            - name: Build and push Vibe
+              run: |
+                  set -eu
+                  image="ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr 'A-Z' 'a-z')"
+                  git clone -q --depth 1 https://github.com/docker/sbx-kits-contrib.git "$RUNNER_TEMP/contrib"
+                  docker buildx build "$RUNNER_TEMP/contrib/vibe" -f "$RUNNER_TEMP/contrib/vibe/vibe.yaml" --push \
+                      --build-arg "version=$VIBE_VERSION" \
+                      --platform linux/amd64,linux/arm64 \
+                      --cache-from type=gha,scope=vibe --cache-to type=gha,scope=vibe,mode=max \
+                      --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+                      -t "$image/vibe:latest" -t "$image/vibe:$VIBE_VERSION"
             - name: Build and push the kits, then the sets
               env:
                   HUB: docker.io/${{ vars.DOCKERHUB_USERNAME }}
