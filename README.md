@@ -14,7 +14,14 @@ Vibe is reached through a VS Code tunnel, from the Mac and from a phone.
 | `dep-docs/` | Hosts the sandbox may reach |
 | `vibe-island/` | Vibe Island app access |
 
-Clone this repo to `~/sbx`. A `git pull` then updates everything, no copying.
+Clone this repo to `~/sbx`:
+
+```sh
+git clone https://github.com/ton-An/my-sbx-setup.git ~/sbx
+```
+
+If you clone it somewhere else, update the kit paths in `sbxenv.yaml` (`./sbx/...`, relative to `~`)
+and the `~/sbx/...` paths in the commands below.
 
 ## Setup, once
 
@@ -57,10 +64,6 @@ security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx
 > `cluster` (`euw` in both env files) is the region Microsoft puts new tunnels in, by location.
 > If the tunnel log (`/tmp/vscode-tunnel.log` in the sandbox) shows a 401 from a
 > `*.rel.tunnels.api.visualstudio.com` host, set `cluster` to that host's first part.
-
-> [!TIP]
-> The kit paths in `sbxenv.yaml` are relative to your home folder (`./sbx/...`), so
-> another location means changing them.
 
 ## Use
 
