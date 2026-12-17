@@ -14,9 +14,7 @@ kits:
           commit: 0692fa84f0ebaea641aee932ca7b2c5a90ad1f36
           cluster: euw   # region new tunnels land in, see README.md
     - ./sbx/vibe-island
-    - source: git+https://github.com/docker/sbx-kits-contrib.git#ref=main&dir=vibe
-      args:
-          version: 3.2.4
+    - docker.io/sbx/vibe:2.25.5   # Docker's published v3 kit; the cloud can't build kits
 
 sandboxOptions:
     cpus: 4

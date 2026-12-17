@@ -116,7 +116,9 @@ git push cloud main        # later: git pull cloud main
   (6h in total). Env files can't set the TTL; `sbx ttl` can extend but never shorten it.
   When it runs out, the server stops the sandbox if it can be resumed.
 - `sbx env` cannot choose a CPU type. The cloud was reported to default to x86.
-- The Vibe kit only accepts an `x.y.z` version, and its own default is older than 3.2.4.
+- The Vibe kit is Docker's published image `docker.io/sbx/vibe:<version>` (v3, amd64 + arm64).
+  The cloud can't build kits: a git or local kit with a recipe fails with "was built locally".
+  Its `version` arg is a build arg, so the tag decides the Vibe version. Tags: `registry-1.docker.io/v2/sbx/vibe/tags/list`.
 - Vibe's `config.d/*.toml` ranks below `~/.vibe/config.toml`.
 - Two kits must not write the same file. The Vibe config belongs only in `vibe-config`.
 - Lifecycle hooks only see environment variables that are listed under `env:`.
