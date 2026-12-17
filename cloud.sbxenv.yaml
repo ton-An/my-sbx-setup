@@ -3,7 +3,10 @@
 # A cloud launch from an env file takes one v3 kit, so Vibe and this repo's kits come
 # merged as vibe-cloud (vibe-cloud/vibe-cloud.yaml), published to ghcr.io on every push.
 schemaVersion: "1"
-agent: ghcr.io/ton-an/my-sbx-setup/vibe-cloud:latest
+agent: vibe-cloud   # the kit below, by name
+
+kits:
+    - ghcr.io/ton-an/my-sbx-setup/vibe-cloud:latest
 
 sandboxOptions:
     cpus: 4

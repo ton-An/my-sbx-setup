@@ -26,14 +26,14 @@ So they must name the repo's location under `~`. `sbx env plan` doesn't check th
 The user doesn't want to copy or move files to update. `sbxenv.yaml` and `vibe-cloud/vibe-cloud.yaml` share their kits, and the two env files their `sandboxOptions`: change both.
 The local file uses the kit folders. The cloud can't build kits ("was built locally"), and a cloud
 launch from an env file can't merge several v3 kits ("composing 5 v3 kits needs an assembled image"),
-though `sbx --cloud create --kit` can. So the cloud file's `agent:` is the set `vibe-cloud`, which the
+though `sbx --cloud create --kit` can. So the cloud file has one kit, the set `vibe-cloud`, which the
 workflow builds from the published kits on every push. A kit change reaches the cloud after that run.
 A new kit must be added to `sbxenv.yaml` and to `vibe-cloud/vibe-cloud.yaml`, and its `vscode-tunnel`
 args live in both. Descriptors are named `<kit>/<kit>.yaml`: with `spec.yaml` everywhere the set build
 fails, because every kit stages its sources under the descriptor's name.
 Tested here: all four kits and the set build with `docker buildx build` (the set against a local registry),
-and `sbx env plan --name folio ./cloud.sbxenv.yaml` accepts a reference as `agent` (without `--name`
-it can't derive a name). Not tested: a cloud launch of the set, or local `sbx` with the renamed descriptors.
+and `sbx --cloud env` refuses a reference as `agent`: the set goes under `kits:` and `agent:` is its name
+(`vibe-cloud`). Not tested: a cloud launch of the set, or local `sbx` with the renamed descriptors.
 
 ## Commands
 
