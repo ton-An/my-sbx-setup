@@ -43,7 +43,7 @@ and `sbx --cloud env` refuses a reference as `agent`: the set goes under `kits:`
 ```sh
 sbx env plan                                  # preview, changes nothing
 sbx env create --name folio-local             # local, from the project folder
-sbx --cloud env create --name folio ~/sbx/cloud.sbxenv.yaml   # cloud, from anywhere
+sbx --cloud env create --name folio --env-arg project="$PWD" ~/sbx/cloud.sbxenv.yaml   # cloud, copies this folder in
 sbx --cloud stop folio                        # pause, keeps the files
 sbx --cloud rm folio                          # delete, including unpulled work
 ```
@@ -127,6 +127,10 @@ git push cloud main        # later: git pull cloud main
 - `~/.sbxenv.yaml` may set `workspace: ${{ env.projectDir }}` (the folder `sbx env` runs from),
   but the cloud would then reject the file.
 - The cloud has no access to the Mac, so no `host.docker.internal` and no host mounts.
+  `cloud.sbxenv.yaml` copies the folder given as `--env-arg project=...` to
+  `/home/agent/workspace/<folder name>` in `postCreate` (`sbx --cloud cp`, one-time, ignores `.gitignore`).
+  With a file path, `env.projectDir` is the file's folder (`~/sbx`), and `sbx env` with `.` first
+  needs a `sbxenv.yaml` there, so the start folder has to be passed as an arg.
 - Cloud sizes are fixed: 1 CPU/2 GB, 2/4, 4/8, 8/16, 16/32.
 - Cloud sandboxes start with a 1-hour TTL. `cloud.sbxenv.yaml` extends it by 5h in `postCreate`
   (6h in total). Env files can't set the TTL; `sbx ttl` can extend but never shorten it.

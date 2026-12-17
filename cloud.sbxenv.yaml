@@ -9,11 +9,21 @@ agent: vibe-cloud   # the kit below, by name
 kits:
     - docker.io/antonswebfabrik/vibe-cloud:latest
 
+args:
+    project:
+        required: true
+        description: Folder to copy into the sandbox, usually --env-arg project="$PWD"
+
 sandboxOptions:
     cpus: 4
     memory: 8g
 
 lifecycle:
     postCreate:
+        # The cloud can't mount folders, so the project is copied in once (all files,
+        # .gitignore is not applied). Later local edits aren't synced.
+        - name: Upload the project
+          workdir: ${{ env.args.project }}
+          command: sbx --cloud cp . "$SBX_SANDBOX_NAME:/home/agent/workspace/$(basename "$PWD")"
         - name: Keep running for 6 hours
           command: sbx ttl +5h "$SBX_SANDBOX_NAME"   # the cloud starts with 1 hour
