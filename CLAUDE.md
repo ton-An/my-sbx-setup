@@ -149,7 +149,9 @@ git push cloud main        # later: git pull cloud main
   header on exactly the two tunnel hosts. Locally it is filled by `sbx secret set vscode-tunnel`.
 - Cloud: set by hand, account-wide, as the custom secret `vscode-tunnel`. The kit's credential is
   `optional`, so it's skipped in the cloud if nothing binds to it.
-- `api.github.com/user` gets the normal `github` secret (any valid token gives 200, which is all the
+- `api.github.com/user` gets the normal `github` secret, through a second `credential@1` (service
+  `github`, not proxy-managed, only `api.github.com`) in `vscode-tunnel`: the cloud refuses a `github`
+  binding unless a kit spells out its injection rules (any valid token gives 200, which is all the
   check needs). The cloud refuses custom secrets for `api.github.com` ("served by a managed
   integration"). Without a `github` secret the check gets 401 and the CLI falls back to an
   interactive device login (`cli/src/auth.rs`), so the tunnel won't start.

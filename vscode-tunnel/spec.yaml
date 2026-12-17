@@ -44,7 +44,6 @@ capabilities:
 
     # Locally filled by `sbx secret set vscode-tunnel`. In the cloud nothing fills it, so sbx
     # skips it (optional), and the cloud custom secret adds the same headers instead.
-    # The CLI's hourly check on api.github.com/user uses the normal `github` secret.
     - type: com.docker.sandbox/credential@1
       optional: true
       description: GitHub sign-in for the VS Code tunnel
@@ -61,6 +60,21 @@ capabilities:
                   - domain: ${{ kit.args.cluster }}.rel.tunnels.api.visualstudio.com
                     header: Authorization
                     format: "github client_id=01ab8ac9400c4e429b23 %s"
+
+    # The normal `github` secret, for the CLI's token check on api.github.com/user.
+    # The cloud needs these rules written out.
+    - type: com.docker.sandbox/credential@1
+      optional: true
+      description: GitHub token for the VS Code CLI's sign-in check
+      config:
+          service: github
+          phase: runtime
+          apiKey:
+              name: GH_TOKEN
+              inject:
+                  - domain: api.github.com
+                    header: Authorization
+                    format: "token %s"
 
     - type: com.docker.sandbox/lifecycle@1
       config:
