@@ -92,6 +92,9 @@ git push cloud main        # later: git pull cloud main
   put settings in YAML.
 - `auto-approve` stays on. The sandbox is the safety boundary.
 - Changes are reviewed in an editor before they are committed. Vibe must not commit.
+- Commits use conventional commit style (`feat:`, `fix:`, `docs:`, ...). The user is the
+  author and committer: `ton-An <25333824+ton-An@users.noreply.github.com>`. Claude goes in a
+  `Co-Authored-By:` line, never as author.
 - No real secrets in sandboxes, ever. Only sbx placeholders that the proxy swaps.
 - Short, direct answers.
 
