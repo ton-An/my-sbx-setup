@@ -74,9 +74,9 @@ sbx --cloud policy init balanced
 sbx --cloud setup ssh
 sbx --cloud secret set-custom --name mistral-eu --env MISTRAL_API_KEY \
   --host api.eu.mistral.ai --header Authorization --format 'Bearer %s'
-# The second --host must match the kit arg `cluster`.
+# The second --host must match the kit arg `cluster` in vibe-cloud/vibe-cloud.yaml.
 security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx --cloud secret set-custom --name vscode-tunnel --env VSCODE_TUNNEL_TOKEN \
-  --host global.rel.tunnels.api.visualstudio.com --host euw.rel.tunnels.api.visualstudio.com \
+  --host global.rel.tunnels.api.visualstudio.com --host usw2.rel.tunnels.api.visualstudio.com \
   --header Authorization --format 'github client_id=01ab8ac9400c4e429b23 %s' --value-stdin
 sbx --cloud secret set github                 # the normal GitHub secret
 ```
@@ -84,8 +84,9 @@ sbx --cloud secret set github                 # the normal GitHub secret
 `code tunnel user logout` removes the keychain item afterwards. To replace the token later,
 sign in again and rerun the `sbx` commands.
 
-The kit arg `cluster` (in both env files, now `euw`) is the tunnel service region new
-tunnels land in, chosen by Microsoft by location. To list the regions:
+The kit arg `cluster` is the tunnel service region new tunnels land in, chosen by Microsoft
+by location: `euw` in `sbxenv.yaml`, `usw2` in `vibe-cloud/vibe-cloud.yaml`. Seen in a cloud sandbox:
+the tunnel was created on `usw2` and got 401 there while the secret only covered `euw`. To list the regions:
 
 ```sh
 curl -s 'https://global.rel.tunnels.api.visualstudio.com/clusters?api-version=2023-09-27-preview' | jq -r '.[] | "\(.clusterId)  \(.azureLocation)"'
@@ -178,7 +179,7 @@ git push cloud main        # later: git pull cloud main
 - Exact hosts on purpose: injection sets the whole header, and a wildcard would also hit the
   relay at `<cluster>-data.rel...`, which uses its own `Authorization: tunnel <jwt>`. Requests
   that send the tunnel token to the cluster host get the owner's GitHub auth instead, which
-  should be allowed. The `-data` relay host is assumed from Microsoft's naming, not verified.
+  should be allowed. Seen in a cloud sandbox: the relay is `wss://usw2-data.rel.tunnels.api.visualstudio.com`.
 - The startup hook stores the placeholder with `code tunnel user login --access-token`, which
   doesn't check the token, then runs the tunnel.
 - What stays in the sandbox: the placeholder and the tunnel's own short-lived host token.
@@ -205,7 +206,8 @@ Never run yet: any of this in a real sandbox. Open questions, in order:
 4. Does the cloud accept local folders and git URLs as kits?
 5. Does the cloud tunnel sign in with the `vscode-tunnel` custom secret and the `github` secret? If the tunnel log shows a 401
    from a `*.rel.tunnels...` host, `cluster` or the secret's host list is wrong.
-6. Where do cloud sandboxes run? Not documented. It matters because the Mistral endpoint is EU.
+6. Where do cloud sandboxes run? Seen: Azure US West 2 (tunnel cluster `usw2`), so Mistral EU is
+   reached from the US.
 
 Tunnel log inside the sandbox: `/tmp/vscode-tunnel.log`
 

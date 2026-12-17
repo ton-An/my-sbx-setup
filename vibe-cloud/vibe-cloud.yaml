@@ -16,5 +16,5 @@ kits:
       args:
           repo: ton-An/vscode
           commit: 0692fa84f0ebaea641aee932ca7b2c5a90ad1f36
-          cluster: euw   # region new tunnels land in, see README.md
+          cluster: usw2   # cloud sandboxes run in US West 2; must match the vscode-tunnel cloud secret
     - ref: ghcr.io/ton-an/my-sbx-setup/vibe-island:latest

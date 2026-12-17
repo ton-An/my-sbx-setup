@@ -44,7 +44,7 @@ security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx
 sbx secret set github                         # asks for a token, e.g. from gh auth token
 ```
 
-Cloud (the second `--host` must match `cluster` in the env files):
+Cloud (the second `--host` must match `cluster` in `vibe-cloud/vibe-cloud.yaml`):
 
 ```sh
 sbx login
@@ -53,7 +53,7 @@ sbx --cloud setup ssh
 sbx --cloud secret set-custom --name mistral-eu --env MISTRAL_API_KEY \
   --host api.eu.mistral.ai --header Authorization --format 'Bearer %s'   # asks for the key
 security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx --cloud secret set-custom --name vscode-tunnel --env VSCODE_TUNNEL_TOKEN \
-  --host global.rel.tunnels.api.visualstudio.com --host euw.rel.tunnels.api.visualstudio.com \
+  --host global.rel.tunnels.api.visualstudio.com --host usw2.rel.tunnels.api.visualstudio.com \
   --header Authorization --format 'github client_id=01ab8ac9400c4e429b23 %s' --value-stdin
 sbx --cloud secret set github                 # asks for a token, e.g. from gh auth token
 ```
@@ -63,7 +63,8 @@ sbx --cloud secret set github                 # asks for a token, e.g. from gh a
 > Afterwards, `code tunnel user logout` removes it.
 
 > [!TIP]
-> `cluster` (`euw` in both env files) is the region Microsoft puts new tunnels in, by location.
+> `cluster` is the region Microsoft puts new tunnels in, by location: `euw` locally (`sbxenv.yaml`),
+> `usw2` in the cloud (`vibe-cloud/vibe-cloud.yaml`), where the sandboxes run.
 > If the tunnel log (`/tmp/vscode-tunnel.log` in the sandbox) shows a 401 from a
 > `*.rel.tunnels.api.visualstudio.com` host, set `cluster` to that host's first part.
 

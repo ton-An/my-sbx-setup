@@ -90,9 +90,9 @@ capabilities:
                         echo "Downloading $url"
                         curl -fsSL "$url" | tar -xz -C "$HOME/.local/bin" code
                         "$HOME/.local/bin/code" --version
-                        # The tunnel is named after the sandbox, 20 characters at most
-                        # (letters, digits and '-' only; the cloud's names have other characters)
-                        name=$(printf '%s' "${SANDBOX_NAME:-}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '-' | sed 's/^-*//' | cut -c1-20 | sed 's/-*$//')
+                        # The tunnel is named after the sandbox (the host name in the cloud, which
+                        # sets no SANDBOX_NAME), 20 characters at most, letters, digits and '-' only
+                        name=$(printf '%s' "${SANDBOX_NAME:-$(hostname)}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '-' | sed 's/^-*//' | cut -c1-20 | sed 's/-*$//')
                         echo "${name:-sandbox}" > "$HOME/.tunnel-name"
                 user: "1000"
                 env: [SANDBOX_NAME]
