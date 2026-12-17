@@ -2,7 +2,6 @@
 
 Docker Sandboxes (`sbx`) setup for Mistral Vibe, locally and in Docker's cloud.
 Vibe is reached through a VS Code tunnel, from the Mac and from a phone.
-No real secrets go into a sandbox: it only gets placeholders that the sbx proxy swaps.
 
 ## Files
 
