@@ -1,4 +1,4 @@
-# sbx
+<p align="center"><img src="assets/header.svg" alt="anton's sbx setup, with Vibe and remote cloud access via VS Code tunnels" width="100%"></p>
 
 Docker Sandboxes (`sbx`) setup for Mistral Vibe, locally and in Docker's cloud.
 Vibe is reached through a VS Code tunnel, from the Mac and from a phone.
