@@ -1,0 +1,188 @@
+# Docker Sandboxes setup for Mistral Vibe
+
+Kits and environment files for running Mistral Vibe in Docker Sandboxes (`sbx`),
+locally and in Docker's cloud, controlled over ACP from the Agents window of a
+VS Code fork on a Mac and from a phone.
+
+## Layout
+
+| Path | What it is | Used |
+|---|---|---|
+| `sbxenv.yaml` | Local environment, symlinked from `~/.sbxenv.yaml`, mounts the current folder | local |
+| `cloud.sbxenv.yaml` | Cloud environment, passed by path | cloud |
+| `README.md` | Short overview for people | - |
+| `vibe-config/` | Vibe config, Mistral EU access and key (credential is optional), Vibe as ACP agent | local + cloud |
+| `dep-docs/` | Trusted docs and API hosts, one list for all projects | local + cloud |
+| `vscode-tunnel/` | CLI from the VS Code fork, tunnel | local + cloud |
+| `vibe-island/` | Network access for the Vibe Island app | local + cloud |
+
+This repo is cloned to `~/sbx` (not inside a project), and `~/.sbxenv.yaml` is a symlink to
+`sbxenv.yaml` (`ln -s ~/sbx/sbxenv.yaml ~/.sbxenv.yaml`), so `git pull` updates everything.
+Its kit paths (`./sbx/...`) are relative to `~`: tested with sbx 0.57.0, sbx resolves them
+from the link's folder and doesn't follow the link (`${{ env.fileDir }}` is the link's folder too).
+So they must name the repo's location under `~`. `sbx env plan` doesn't check that kit paths exist.
+The user doesn't want to copy or move files to update. The two env files share their kits and `sandboxOptions`: change both.
+
+## Commands
+
+```sh
+sbx env plan                                  # preview, changes nothing
+sbx env create --name folio-local             # local, from the project folder
+sbx --cloud env create --name folio ~/sbx/cloud.sbxenv.yaml   # cloud, from anywhere
+sbx --cloud stop folio                        # pause, keeps the files
+sbx --cloud rm folio                          # delete, including unpulled work
+```
+
+Kit, secret and resource changes only apply to newly created sandboxes.
+
+Once, on the Mac. The sandbox only ever gets placeholders. The tunnel token comes from the
+`code` CLI's own GitHub sign-in (VS Code's GitHub app). With `VSCODE_CLI_DISABLE_KEYCHAIN_ENCRYPT`
+it stores plain JSON (`{"p":"Github","a":"<token>",...}`) in the macOS keychain, service
+`vscode-cli`, account `vscode-cli-0` (from `cli/src/auth.rs`). No temp files, never printed.
+This replaces any tunnel login the Mac's own `code` CLI had. Untested on a Mac.
+
+```sh
+# Sign in to GitHub as VS Code. The token lands unencrypted in the macOS keychain
+VSCODE_CLI_DISABLE_KEYCHAIN_ENCRYPT=1 code tunnel user login --provider github
+
+ln -s ~/sbx/sbxenv.yaml ~/.sbxenv.yaml
+sbx secret set mistral-eu                     # the service vibe-config declares
+security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx secret set vscode-tunnel
+```
+
+Once, before the first cloud sandbox:
+
+```sh
+sbx login
+sbx --cloud policy init balanced
+sbx --cloud setup ssh
+sbx --cloud secret set-custom --name mistral-eu --env MISTRAL_API_KEY \
+  --host api.eu.mistral.ai --header Authorization --format 'Bearer %s'
+# The second --host must match the kit arg `cluster`.
+security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx --cloud secret set-custom --name vscode-tunnel --env VSCODE_TUNNEL_TOKEN \
+  --host global.rel.tunnels.api.visualstudio.com --host euw.rel.tunnels.api.visualstudio.com \
+  --header Authorization --format 'github client_id=01ab8ac9400c4e429b23 %s' --value-stdin
+security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx --cloud secret set-custom --name vscode-tunnel-github --env VSCODE_TUNNEL_GITHUB \
+  --host api.github.com --header Authorization --format 'token %s' --value-stdin
+```
+
+`code tunnel user logout` removes the keychain item afterwards. To replace the token later,
+sign in again and rerun the `sbx` commands.
+
+The kit arg `cluster` (in both env files, now `euw`) is the tunnel service region new
+tunnels land in, chosen by Microsoft by location. To list the regions:
+
+```sh
+curl -s 'https://global.rel.tunnels.api.visualstudio.com/clusters?api-version=2023-09-27-preview' | jq -r '.[] | "\(.clusterId)  \(.azureLocation)"'
+```
+
+Getting code into a cloud sandbox without a GitHub token (ID from `sbx --cloud ls`):
+
+```sh
+BOX=sbx_YOURID@sbx_cloud; DIR=/home/agent/workspace/folio
+ssh $BOX "git init -b main $DIR && git -C $DIR config receive.denyCurrentBranch updateInstead"
+git remote add cloud ssh://$BOX$DIR
+git push cloud main        # later: git pull cloud main
+```
+
+## What the user wants
+
+- Plain `sbx` commands only. No wrapper scripts, shell functions or aliases.
+- Change something once and it applies to every sandbox. Keep commands short and
+  put settings in YAML.
+- `auto-approve` stays on. The sandbox is the safety boundary.
+- Changes are reviewed in an editor before they are committed. Vibe must not commit.
+- No real secrets in sandboxes, ever. Only sbx placeholders that the proxy swaps.
+- Short, direct answers.
+
+## Facts that are easy to get wrong
+
+- The home file is `~/.sbxenv.yaml` (dot). A project file is `sbxenv.yaml` (no dot).
+- Passing any path to `sbx env` skips `~/.sbxenv.yaml`. Otherwise the two files merge
+  and their `kits` lists are combined.
+- The home file cannot set `name`. Every file needs `schemaVersion` and `agent`.
+- The cloud rejects `workspace`, `additionalWorkspaces`, `ports`, `registries`, `mcp.servers`,
+  `pullPolicy` and other local settings before anything runs. It supports `credential@1` (limited)
+  and `lifecycle@1`, rejects required `host-mount@1` entries and skips optional ones.
+  `vibe-config` marks its credential `optional: true` as a fallback if no cloud binding exists.
+- `~/.sbxenv.yaml` may set `workspace: ${{ env.projectDir }}` (the folder `sbx env` runs from),
+  but the cloud would then reject the file.
+- The cloud has no access to the Mac, so no `host.docker.internal` and no host mounts.
+- Cloud sizes are fixed: 1 CPU/2 GB, 2/4, 4/8, 8/16, 16/32.
+- Cloud sandboxes start with a 1-hour TTL. `cloud.sbxenv.yaml` extends it by 5h in `postCreate`
+  (6h in total). Env files can't set the TTL; `sbx ttl` can extend but never shorten it.
+  When it runs out, the server stops the sandbox if it can be resumed.
+- `sbx env` cannot choose a CPU type. The cloud was reported to default to x86.
+- The Vibe kit only accepts an `x.y.z` version, and its own default is older than 3.2.4.
+- Vibe's `config.d/*.toml` ranks below `~/.vibe/config.toml`.
+- Two kits must not write the same file. The Vibe config belongs only in `vibe-config`.
+- Lifecycle hooks only see environment variables that are listed under `env:`.
+
+## The VS Code fork
+
+- Repo: `ton-An/vscode`. It builds microsoft/vscode PR 340863 (ACP agents).
+- Workflow: `.github/workflows/build-pair.yml`, inputs `pr`, `ref` and `arch`.
+  It publishes the releases `cli-<commit>` and `server-<commit>`.
+- The `vscode-tunnel` kit takes `repo` and `commit` as required args. Both env files set
+  `ton-An/vscode` and `0692fa84f0ebaea641aee932ca7b2c5a90ad1f36` (x64 and arm64).
+- To update: run the workflow, then change `commit` in both env files.
+- `vibe-config` has the arg `vscodeServerDir` (default `.vscode-server-oss` for the fork; `.vscode-server`
+  for normal VS Code, `.vscode-server-insiders` for Insiders). Set it in both env files when switching.
+- Vibe is registered on the sandbox side in `agent-host-config.json` (written by `vibe-config`), because the Mac's
+  `chat.agentHost.acpAgents` setting may not reach a remote host.
+- Phone: `https://insiders.vscode.dev/agents`, same GitHub account as the tunnel.
+
+## Tunnel sign-in without a real token
+
+- The CLI sends `Authorization: github client_id=01ab8ac9400c4e429b23 <token>` to the tunnel
+  service (`global.rel...` and `<cluster>.rel.tunnels.api.visualstudio.com`) and
+  `Authorization: token <token>` to `api.github.com/user` (hourly check). The token must come
+  from that client ID, VS Code's GitHub app, so the `github` sbx secret (`gh auth token`) won't do.
+  Tested: a classic personal access token with `read:user read:org` gets `401 invalid_token`
+  from `global.rel.tunnels.api.visualstudio.com`, the same as a made-up token.
+- The `vscode-tunnel` kit declares a `credential@1` (service `vscode-tunnel`) that sets those
+  headers on exactly those three hosts. Locally it is filled by `sbx secret set vscode-tunnel`.
+- Cloud: set by hand, account-wide, as two custom secrets (`vscode-tunnel` for the tunnel hosts,
+  `vscode-tunnel-github` for `api.github.com`), because `sbx --cloud secret set` only takes
+  built-in services and a custom secret has one header format. The kit's credential is
+  `optional`, so it's skipped in the cloud if nothing binds to it.
+- Exact hosts on purpose: injection sets the whole header, and a wildcard would also hit the
+  relay at `<cluster>-data.rel...`, which uses its own `Authorization: tunnel <jwt>`. Requests
+  that send the tunnel token to the cluster host get the owner's GitHub auth instead, which
+  should be allowed. The `-data` relay host is assumed from Microsoft's naming, not verified.
+- The startup hook stores the placeholder with `code tunnel user login --access-token`, which
+  doesn't check the token, then runs the tunnel.
+- What stays in the sandbox: the placeholder and the tunnel's own short-lived host token.
+  Every request to `api.github.com` from the sandbox carries the VS Code token (`read:user read:org`).
+- Why not OAuth capture like the Claude kit (`credential@1` `oauth.tokenEndpoint`): the cloud only
+  supports OAuth for OpenAI's built-in service, and `resourceHosts` may not keep the
+  `github client_id=...` prefix.
+
+## Status
+
+Checked with sbx 0.57.0 (`sbx env plan`, Linux): the home file alone works in a project folder
+without its own `sbxenv.yaml`, through a symlink, and mounts that folder; all kits, args and
+the `vscode-tunnel` secret show up. sbx reads the real home folder, not `$HOME`.
+Also checked: the YAML parses, the x64 CLI installs and runs, the x64 release contains the
+matching server, and the startup hook signs in with a placeholder and starts the tunnel.
+
+Never run yet: any of this in a real sandbox. Open questions, in order:
+
+1. Does `sbx env create --name folio-local` work, and does the tunnel come up with the
+   placeholder token? Check `/tmp/vscode-tunnel.log`. sbx asks once to approve the
+   credential's three hosts.
+2. Does the fork's Agents window connect and show Mistral Vibe?
+3. Does the phone page show Vibe? It is Microsoft's build, without the ACP PR.
+4. Does the cloud accept local folders and git URLs as kits?
+5. Does the cloud tunnel sign in with the two custom secrets? If the tunnel log shows a 401
+   from a `*.rel.tunnels...` host, `cluster` or the secret's host list is wrong.
+6. Where do cloud sandboxes run? Not documented. It matters because the Mistral endpoint is EU.
+
+Tunnel log inside the sandbox: `/tmp/vscode-tunnel.log`
+
+## Docs
+
+- https://docs.docker.com/ai/sandboxes/configuration/environment-files/
+- https://docs.docker.com/ai/sandboxes/cloud/environment-files/
+- https://docs.docker.com/ai/sandboxes/customize/author/capabilities/
+- https://github.com/docker/sandbox-kit-spec

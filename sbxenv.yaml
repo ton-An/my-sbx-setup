@@ -1,0 +1,23 @@
+# Local sandboxes. Symlinked from ~/.sbxenv.yaml: ln -s ~/sbx/sbxenv.yaml ~/.sbxenv.yaml
+# Kit paths are relative to ~ (sbx does not follow the link), so the repo must be at ~/sbx.
+# Keep kits and sandboxOptions in step with cloud.sbxenv.yaml.
+schemaVersion: "1"
+agent: vibe
+workspace: ${{ env.projectDir }}   # the folder sbx env runs from
+
+kits:
+    - ./sbx/vibe-config
+    - ./sbx/dep-docs
+    - source: ./sbx/vscode-tunnel
+      args:
+          repo: ton-An/vscode
+          commit: 0692fa84f0ebaea641aee932ca7b2c5a90ad1f36
+          cluster: euw   # region new tunnels land in, see README.md
+    - ./sbx/vibe-island
+    - source: git+https://github.com/docker/sbx-kits-contrib.git#ref=main&dir=vibe
+      args:
+          version: 3.2.4
+
+sandboxOptions:
+    cpus: 4
+    memory: 8g

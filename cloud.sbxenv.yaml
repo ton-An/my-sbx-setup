@@ -1,0 +1,26 @@
+# Cloud sandboxes. Pass this path to sbx --cloud env, which skips ~/.sbxenv.yaml.
+# Keep kits and sandboxOptions in step with sbxenv.yaml. Secrets are set by hand, see README.md.
+schemaVersion: "1"
+agent: vibe
+
+kits:
+    - ./vibe-config
+    - ./dep-docs
+    - source: ./vscode-tunnel
+      args:
+          repo: ton-An/vscode
+          commit: 0692fa84f0ebaea641aee932ca7b2c5a90ad1f36
+          cluster: euw   # region new tunnels land in, see README.md
+    - ./vibe-island
+    - source: git+https://github.com/docker/sbx-kits-contrib.git#ref=main&dir=vibe
+      args:
+          version: 3.2.4
+
+sandboxOptions:
+    cpus: 4
+    memory: 8g
+
+lifecycle:
+    postCreate:
+        - name: Keep running for 6 hours
+          command: sbx ttl +5h "$SBX_SANDBOX_NAME"   # the cloud starts with 1 hour

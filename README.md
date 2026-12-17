@@ -1,0 +1,75 @@
+# sbx
+
+Docker Sandboxes (`sbx`) setup for Mistral Vibe, locally and in Docker's cloud.
+Vibe is reached through a VS Code tunnel, from the Mac and from a phone.
+No real secrets go into a sandbox: it only gets placeholders that the sbx proxy swaps.
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `sbxenv.yaml` | Local sandboxes. Linked from `~/.sbxenv.yaml` |
+| `cloud.sbxenv.yaml` | Cloud sandboxes. Pass its path |
+| `vibe-config/` | Vibe config, Mistral EU key, Vibe as an ACP agent |
+| `vscode-tunnel/` | VS Code CLI from a fork, tunnel, its GitHub sign-in |
+| `dep-docs/` | Hosts the sandbox may reach |
+| `vibe-island/` | Vibe Island app access |
+
+Clone this repo to `~/sbx`. A `git pull` then updates everything, no copying.
+
+## Setup, once
+
+The tunnel needs a GitHub token from VS Code's own GitHub app. The `code` command signs in
+and keeps it in the macOS keychain; each `sbx` command below reads it from there.
+
+```sh
+# Sign in to GitHub as VS Code. The token lands unencrypted in the macOS keychain
+VSCODE_CLI_DISABLE_KEYCHAIN_ENCRYPT=1 code tunnel user login --provider github
+```
+
+Local:
+
+```sh
+ln -s ~/sbx/sbxenv.yaml ~/.sbxenv.yaml
+sbx secret set mistral-eu                     # asks for the key
+security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx secret set vscode-tunnel
+```
+
+Cloud (the second `--host` must match `cluster` in the env files):
+
+```sh
+sbx login
+sbx --cloud policy init balanced
+sbx --cloud setup ssh
+sbx --cloud secret set-custom --name mistral-eu --env MISTRAL_API_KEY \
+  --host api.eu.mistral.ai --header Authorization --format 'Bearer %s'   # asks for the key
+security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx --cloud secret set-custom --name vscode-tunnel --env VSCODE_TUNNEL_TOKEN \
+  --host global.rel.tunnels.api.visualstudio.com --host euw.rel.tunnels.api.visualstudio.com \
+  --header Authorization --format 'github client_id=01ab8ac9400c4e429b23 %s' --value-stdin
+security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx --cloud secret set-custom --name vscode-tunnel-github --env VSCODE_TUNNEL_GITHUB \
+  --host api.github.com --header Authorization --format 'token %s' --value-stdin
+```
+
+macOS may ask once to allow `security` to read the `vscode-cli` keychain item.
+Afterwards, `code tunnel user logout` removes it.
+
+`cluster` (`euw` in both env files) is the region Microsoft puts new tunnels in, by location.
+If the tunnel log (`/tmp/vscode-tunnel.log` in the sandbox) shows a 401 from a
+`*.rel.tunnels.api.visualstudio.com` host, set `cluster` to that host's first part.
+
+The kit paths in `sbxenv.yaml` are relative to your home folder (`./sbx/...`), so
+another location means changing them.
+
+## Use
+
+```sh
+sbx env create --name folio-local                                   # local, in the project folder
+sbx --cloud env create --name folio ~/sbx/cloud.sbxenv.yaml        # cloud, from anywhere
+sbx --cloud stop folio                                              # pause, keeps the files
+sbx --cloud rm folio                                                # delete
+```
+
+Cloud sandboxes run for 6 hours. Changes to kits or secrets only apply to new sandboxes.
+
+Then connect to the tunnel (named after the sandbox) from the fork's Agents window,
+or on the phone at https://insiders.vscode.dev/agents.
