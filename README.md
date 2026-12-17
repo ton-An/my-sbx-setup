@@ -8,11 +8,12 @@ Vibe is reached through a VS Code tunnel, from the Mac and from a phone.
 | Path | What it is |
 |---|---|
 | `sbxenv.yaml` | Local sandboxes. Linked from `~/.sbxenv.yaml` |
-| `cloud.sbxenv.yaml` | Cloud sandboxes. Pass its path. Uses the kits from ghcr.io |
+| `cloud.sbxenv.yaml` | Cloud sandboxes. Pass its path. Uses `vibe-cloud` from ghcr.io |
 | `vibe-config/` | Vibe config, Mistral EU key, Vibe as an ACP agent |
 | `vscode-tunnel/` | VS Code CLI from a fork, tunnel, its GitHub sign-in |
 | `dep-docs/` | Hosts the sandbox may reach |
 | `vibe-island/` | Vibe Island app access |
+| `vibe-cloud/` | Vibe and the kits above, merged into one kit for the cloud |
 | `.github/workflows/publish-kits.yml` | Publishes the kits to ghcr.io for the cloud |
 
 Clone this repo to `~/sbx`:

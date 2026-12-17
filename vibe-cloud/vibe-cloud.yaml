@@ -1,0 +1,20 @@
+# syntax=docker/sandbox-kit:3
+# Vibe and this repo's kits, merged into one image for cloud.sbxenv.yaml: a cloud
+# launch from an env file takes a single v3 kit. Built and pushed by
+# .github/workflows/publish-kits.yml after the other kits.
+# Keep the kits and args in step with sbxenv.yaml.
+schemaVersion: "3"
+kind: set
+displayName: Mistral Vibe with this repo's kits
+version: "1.0.0"
+
+kits:
+    - ref: docker.io/sbx/vibe:2.25.5
+    - ref: ghcr.io/ton-an/my-sbx-setup/vibe-config:latest
+    - ref: ghcr.io/ton-an/my-sbx-setup/dep-docs:latest
+    - ref: ghcr.io/ton-an/my-sbx-setup/vscode-tunnel:latest
+      args:
+          repo: ton-An/vscode
+          commit: 0692fa84f0ebaea641aee932ca7b2c5a90ad1f36
+          cluster: euw   # region new tunnels land in, see README.md
+    - ref: ghcr.io/ton-an/my-sbx-setup/vibe-island:latest

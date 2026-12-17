@@ -1,12 +1,13 @@
-# Builds every kit folder (one with a spec.yaml) and pushes it to
+# Builds every kit folder (<kit>/<kit>.yaml) and pushes it to
 # ghcr.io/<owner>/<repo>/<kit>:latest, so the cloud can pull it.
+# Sets (kind: set) go last, because they merge the kits pushed before them.
 name: Publish kits
 
 on:
     push:
         branches: [main]
         paths:
-            - "*/spec.yaml"
+            - "*/*.yaml"
             - ".github/workflows/publish-kits.yml"
     workflow_dispatch:
 
@@ -25,14 +26,17 @@ jobs:
                   registry: ghcr.io
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
-            - name: Build and push the kits
+            - name: Build and push the kits, then the sets
               run: |
                   set -eu
                   image="ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr 'A-Z' 'a-z')"
-                  for spec in */spec.yaml; do
-                      kit=${spec%/spec.yaml}
-                      docker buildx build "$kit" -f "$spec" --push \
+                  push() {
+                      docker buildx build "$1" -f "$1/$1.yaml" --push \
                           --platform linux/amd64,linux/arm64 \
                           --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-                          -t "$image/$kit:latest" -t "$image/$kit:${GITHUB_SHA::7}"
-                  done
+                          -t "$image/$1:latest" -t "$image/$1:${GITHUB_SHA::7}"
+                  }
+                  kits=$(for d in */; do d=${d%/}; if [ -f "$d/$d.yaml" ]; then echo "$d"; fi; done)
+                  sets=$(grep -l '^kind: set' $(for k in $kits; do echo "$k/$k.yaml"; done) | cut -d/ -f1)
+                  for k in $kits; do echo "$sets" | grep -qx "$k" || push "$k"; done
+                  for k in $sets; do push "$k"; done
