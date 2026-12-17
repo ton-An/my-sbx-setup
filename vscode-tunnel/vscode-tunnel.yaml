@@ -91,7 +91,9 @@ capabilities:
                         curl -fsSL "$url" | tar -xz -C "$HOME/.local/bin" code
                         "$HOME/.local/bin/code" --version
                         # The tunnel is named after the sandbox, 20 characters at most
-                        printf '%.20s' "$SANDBOX_NAME" | tr 'A-Z.' 'a-z-' | sed 's/-*$//' > "$HOME/.tunnel-name"
+                        # (letters, digits and '-' only; the cloud's names have other characters)
+                        name=$(printf '%s' "${SANDBOX_NAME:-}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '-' | sed 's/^-*//' | cut -c1-20 | sed 's/-*$//')
+                        echo "${name:-sandbox}" > "$HOME/.tunnel-name"
                 user: "1000"
                 env: [SANDBOX_NAME]
                 description: Install the VS Code CLI from ${{ kit.args.repo }}
