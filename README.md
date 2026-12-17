@@ -49,15 +49,18 @@ security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx
   --host api.github.com --header Authorization --format 'token %s' --value-stdin
 ```
 
-macOS may ask once to allow `security` to read the `vscode-cli` keychain item.
-Afterwards, `code tunnel user logout` removes it.
+> [!TIP]
+> macOS may ask once to allow `security` to read the `vscode-cli` keychain item.
+> Afterwards, `code tunnel user logout` removes it.
 
-`cluster` (`euw` in both env files) is the region Microsoft puts new tunnels in, by location.
-If the tunnel log (`/tmp/vscode-tunnel.log` in the sandbox) shows a 401 from a
-`*.rel.tunnels.api.visualstudio.com` host, set `cluster` to that host's first part.
+> [!TIP]
+> `cluster` (`euw` in both env files) is the region Microsoft puts new tunnels in, by location.
+> If the tunnel log (`/tmp/vscode-tunnel.log` in the sandbox) shows a 401 from a
+> `*.rel.tunnels.api.visualstudio.com` host, set `cluster` to that host's first part.
 
-The kit paths in `sbxenv.yaml` are relative to your home folder (`./sbx/...`), so
-another location means changing them.
+> [!TIP]
+> The kit paths in `sbxenv.yaml` are relative to your home folder (`./sbx/...`), so
+> another location means changing them.
 
 ## Use
 
