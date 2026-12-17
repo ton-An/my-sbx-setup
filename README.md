@@ -39,6 +39,7 @@ Local:
 ln -s ~/sbx/sbxenv.yaml ~/.sbxenv.yaml
 sbx secret set mistral-eu                     # asks for the key
 security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx secret set vscode-tunnel
+sbx secret set github                         # asks for a token, e.g. from gh auth token
 ```
 
 Cloud (the second `--host` must match `cluster` in the env files):
@@ -52,8 +53,7 @@ sbx --cloud secret set-custom --name mistral-eu --env MISTRAL_API_KEY \
 security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx --cloud secret set-custom --name vscode-tunnel --env VSCODE_TUNNEL_TOKEN \
   --host global.rel.tunnels.api.visualstudio.com --host euw.rel.tunnels.api.visualstudio.com \
   --header Authorization --format 'github client_id=01ab8ac9400c4e429b23 %s' --value-stdin
-security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx --cloud secret set-custom --name vscode-tunnel-github --env VSCODE_TUNNEL_GITHUB \
-  --host api.github.com --header Authorization --format 'token %s' --value-stdin
+sbx --cloud secret set github                 # asks for a token, e.g. from gh auth token
 ```
 
 > [!TIP]

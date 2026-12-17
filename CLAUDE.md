@@ -48,6 +48,7 @@ VSCODE_CLI_DISABLE_KEYCHAIN_ENCRYPT=1 code tunnel user login --provider github
 ln -s ~/sbx/sbxenv.yaml ~/.sbxenv.yaml
 sbx secret set mistral-eu                     # the service vibe-config declares
 security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx secret set vscode-tunnel
+sbx secret set github                         # the normal GitHub secret
 ```
 
 Once, before the first cloud sandbox:
@@ -62,8 +63,7 @@ sbx --cloud secret set-custom --name mistral-eu --env MISTRAL_API_KEY \
 security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx --cloud secret set-custom --name vscode-tunnel --env VSCODE_TUNNEL_TOKEN \
   --host global.rel.tunnels.api.visualstudio.com --host euw.rel.tunnels.api.visualstudio.com \
   --header Authorization --format 'github client_id=01ab8ac9400c4e429b23 %s' --value-stdin
-security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx --cloud secret set-custom --name vscode-tunnel-github --env VSCODE_TUNNEL_GITHUB \
-  --host api.github.com --header Authorization --format 'token %s' --value-stdin
+sbx --cloud secret set github                 # the normal GitHub secret
 ```
 
 `code tunnel user logout` removes the keychain item afterwards. To replace the token later,
@@ -139,16 +139,18 @@ git push cloud main        # later: git pull cloud main
 
 - The CLI sends `Authorization: github client_id=01ab8ac9400c4e429b23 <token>` to the tunnel
   service (`global.rel...` and `<cluster>.rel.tunnels.api.visualstudio.com`) and
-  `Authorization: token <token>` to `api.github.com/user` (hourly check). The token must come
+  `Authorization: token <token>` to `api.github.com/user` (at start and hourly). The tunnel token must come
   from that client ID, VS Code's GitHub app, so the `github` sbx secret (`gh auth token`) won't do.
   Tested: a classic personal access token with `read:user read:org` gets `401 invalid_token`
   from `global.rel.tunnels.api.visualstudio.com`, the same as a made-up token.
-- The `vscode-tunnel` kit declares a `credential@1` (service `vscode-tunnel`) that sets those
-  headers on exactly those three hosts. Locally it is filled by `sbx secret set vscode-tunnel`.
-- Cloud: set by hand, account-wide, as two custom secrets (`vscode-tunnel` for the tunnel hosts,
-  `vscode-tunnel-github` for `api.github.com`), because `sbx --cloud secret set` only takes
-  built-in services and a custom secret has one header format. The kit's credential is
+- The `vscode-tunnel` kit declares a `credential@1` (service `vscode-tunnel`) that sets that
+  header on exactly the two tunnel hosts. Locally it is filled by `sbx secret set vscode-tunnel`.
+- Cloud: set by hand, account-wide, as the custom secret `vscode-tunnel`. The kit's credential is
   `optional`, so it's skipped in the cloud if nothing binds to it.
+- `api.github.com/user` gets the normal `github` secret (any valid token gives 200, which is all the
+  check needs). The cloud refuses custom secrets for `api.github.com` ("served by a managed
+  integration"). Without a `github` secret the check gets 401 and the CLI falls back to an
+  interactive device login (`cli/src/auth.rs`), so the tunnel won't start.
 - Exact hosts on purpose: injection sets the whole header, and a wildcard would also hit the
   relay at `<cluster>-data.rel...`, which uses its own `Authorization: tunnel <jwt>`. Requests
   that send the tunnel token to the cluster host get the owner's GitHub auth instead, which
@@ -156,7 +158,7 @@ git push cloud main        # later: git pull cloud main
 - The startup hook stores the placeholder with `code tunnel user login --access-token`, which
   doesn't check the token, then runs the tunnel.
 - What stays in the sandbox: the placeholder and the tunnel's own short-lived host token.
-  Every request to `api.github.com` from the sandbox carries the VS Code token (`read:user read:org`).
+  Requests to `api.github.com` carry the normal `github` secret.
 - Why not OAuth capture like the Claude kit (`credential@1` `oauth.tokenEndpoint`): the cloud only
   supports OAuth for OpenAI's built-in service, and `resourceHosts` may not keep the
   `github client_id=...` prefix.
@@ -173,11 +175,11 @@ Never run yet: any of this in a real sandbox. Open questions, in order:
 
 1. Does `sbx env create --name folio-local` work, and does the tunnel come up with the
    placeholder token? Check `/tmp/vscode-tunnel.log`. sbx asks once to approve the
-   credential's three hosts.
+   credential's two hosts.
 2. Does the fork's Agents window connect and show Mistral Vibe?
 3. Does the phone page show Vibe? It is Microsoft's build, without the ACP PR.
 4. Does the cloud accept local folders and git URLs as kits?
-5. Does the cloud tunnel sign in with the two custom secrets? If the tunnel log shows a 401
+5. Does the cloud tunnel sign in with the `vscode-tunnel` custom secret and the `github` secret? If the tunnel log shows a 401
    from a `*.rel.tunnels...` host, `cluster` or the secret's host list is wrong.
 6. Where do cloud sandboxes run? Not documented. It matters because the Mistral endpoint is EU.
 
