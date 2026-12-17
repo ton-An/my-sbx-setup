@@ -1,6 +1,8 @@
 # Builds every kit folder (<kit>/<kit>.yaml) and pushes it to
 # ghcr.io/<owner>/<repo>/<kit>:latest, so the cloud can pull it.
-# Sets (kind: set) go last, because they merge the kits pushed before them.
+# Sets (kind: set) go last, because they merge the kits pushed before them, and also go
+# to Docker Hub, the only registry the cloud pulls from. Needs the repo variable
+# DOCKERHUB_USERNAME and the secret DOCKERHUB_TOKEN (a Docker Hub access token).
 name: Publish kits
 
 on:
@@ -26,17 +28,24 @@ jobs:
                   registry: ghcr.io
                   username: ${{ github.actor }}
                   password: ${{ secrets.GITHUB_TOKEN }}
+            - uses: docker/login-action@v3
+              with:
+                  username: ${{ vars.DOCKERHUB_USERNAME }}
+                  password: ${{ secrets.DOCKERHUB_TOKEN }}
             - name: Build and push the kits, then the sets
+              env:
+                  HUB: docker.io/${{ vars.DOCKERHUB_USERNAME }}
               run: |
                   set -eu
                   image="ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr 'A-Z' 'a-z')"
-                  push() {
-                      docker buildx build "$1" -f "$1/$1.yaml" --push \
+                  push() {   # kit, then any extra tags
+                      kit=$1; shift
+                      docker buildx build "$kit" -f "$kit/$kit.yaml" --push \
                           --platform linux/amd64,linux/arm64 \
                           --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-                          -t "$image/$1:latest" -t "$image/$1:${GITHUB_SHA::7}"
+                          -t "$image/$kit:latest" -t "$image/$kit:${GITHUB_SHA::7}" "$@"
                   }
                   kits=$(for d in */; do d=${d%/}; if [ -f "$d/$d.yaml" ]; then echo "$d"; fi; done)
                   sets=$(grep -l '^kind: set' $(for k in $kits; do echo "$k/$k.yaml"; done) | cut -d/ -f1)
                   for k in $kits; do echo "$sets" | grep -qx "$k" || push "$k"; done
-                  for k in $sets; do push "$k"; done
+                  for k in $sets; do push "$k" -t "$HUB/$k:latest" -t "$HUB/$k:${GITHUB_SHA::7}"; done

@@ -28,6 +28,9 @@ The local file uses the kit folders. The cloud can't build kits ("was built loca
 launch from an env file can't merge several v3 kits ("composing 5 v3 kits needs an assembled image"),
 though `sbx --cloud create --kit` can. So the cloud file has one kit, the set `vibe-cloud`, which the
 workflow builds from the published kits on every push. A kit change reaches the cloud after that run.
+The cloud pulls only from `docker.io`, `registry-1.docker.io`, `index.docker.io` and `dhi.io` ("image registry
+not allowed: ghcr.io"). So sets also go to `docker.io/antonswebfabrik/<set>`, with the repo variable
+`DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN`. Kits stay on ghcr.io; only the merged set has to be on Docker Hub.
 A new kit must be added to `sbxenv.yaml` and to `vibe-cloud/vibe-cloud.yaml`, and its `vscode-tunnel`
 args live in both. Descriptors are named `<kit>/<kit>.yaml`: with `spec.yaml` everywhere the set build
 fails, because every kit stages its sources under the descriptor's name.
