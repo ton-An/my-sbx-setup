@@ -1,18 +1,20 @@
 # Cloud sandboxes. Pass this path to sbx --cloud env, which skips ~/.sbxenv.yaml.
 # Keep kits and sandboxOptions in step with sbxenv.yaml. Secrets are set by hand, see README.md.
+# The cloud can't build kits: it pulls this repo's kits from ghcr.io, published by
+# .github/workflows/publish-kits.yml on every push to main.
 schemaVersion: "1"
 agent: vibe
 
 kits:
-    - ./vibe-config
-    - ./dep-docs
-    - source: ./vscode-tunnel
+    - ghcr.io/ton-an/my-sbx-setup/vibe-config:latest
+    - ghcr.io/ton-an/my-sbx-setup/dep-docs:latest
+    - source: ghcr.io/ton-an/my-sbx-setup/vscode-tunnel:latest
       args:
           repo: ton-An/vscode
           commit: 0692fa84f0ebaea641aee932ca7b2c5a90ad1f36
           cluster: euw   # region new tunnels land in, see README.md
-    - ./vibe-island
-    - docker.io/sbx/vibe:2.25.5   # Docker's published v3 kit; the cloud can't build kits
+    - ghcr.io/ton-an/my-sbx-setup/vibe-island:latest
+    - docker.io/sbx/vibe:2.25.5   # Docker's published v3 kit
 
 sandboxOptions:
     cpus: 4

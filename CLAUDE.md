@@ -15,6 +15,7 @@ VS Code fork on a Mac and from a phone.
 | `dep-docs/` | Trusted docs and API hosts, one list for all projects | local + cloud |
 | `vscode-tunnel/` | CLI from the VS Code fork, tunnel | local + cloud |
 | `vibe-island/` | Network access for the Vibe Island app | local + cloud |
+| `.github/workflows/publish-kits.yml` | Builds every `*/spec.yaml` kit and pushes it to `ghcr.io/ton-an/my-sbx-setup/<kit>:latest` (and `:<sha7>`) on push to main | cloud |
 
 This repo is cloned to `~/sbx` (not inside a project), and `~/.sbxenv.yaml` is a symlink to
 `sbxenv.yaml` (`ln -s ~/sbx/sbxenv.yaml ~/.sbxenv.yaml`), so `git pull` updates everything.
@@ -22,6 +23,11 @@ Its kit paths (`./sbx/...`) are relative to `~`: tested with sbx 0.57.0, sbx res
 from the link's folder and doesn't follow the link (`${{ env.fileDir }}` is the link's folder too).
 So they must name the repo's location under `~`. `sbx env plan` doesn't check that kit paths exist.
 The user doesn't want to copy or move files to update. The two env files share their kits and `sandboxOptions`: change both.
+The local file uses the kit folders; the cloud file uses the same kits from ghcr.io, because the cloud
+can't build kits ("was built locally"). A kit change reaches the cloud after the workflow has run.
+A new kit folder is published automatically but must be added to both env files.
+Tested here: `docker buildx build <kit> -f <kit>/spec.yaml --platform linux/amd64,linux/arm64` builds all four
+kits with the descriptor in the image annotation. Not yet run on GitHub.
 
 ## Commands
 
