@@ -38,8 +38,10 @@ capabilities:
                 user: "1000"
                 description: Folder for the VS Code agent host config
           files:
-              - path: /home/agent/.vibe/config.d/shared.toml
-                description: Shared Vibe config, below ~/.vibe/config.toml in priority
+              # config.toml itself, because Vibe ranks config.d/*.toml below it and writes its
+              # own config.toml (global endpoint) on first start. Replaced on every create.
+              - path: /home/agent/.vibe/config.toml
+                description: Vibe config
                 content: |
                     default_agent = "auto-approve"
 

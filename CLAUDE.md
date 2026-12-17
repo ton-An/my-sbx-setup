@@ -137,7 +137,9 @@ git push cloud main        # later: git pull cloud main
   To update Vibe: change `VIBE_VERSION` and push. Both env files pick it up.
   The cloud can't build kits: a git or local kit with a recipe fails with "was built locally".
   Its `version` arg is a build arg: passing it at launch can't change a published image.
-- Vibe's `config.d/*.toml` ranks below `~/.vibe/config.toml`.
+- Vibe's `config.d/*.toml` ranks below `~/.vibe/config.toml`, and Vibe writes its own `config.toml` (global
+  `api.mistral.ai`) on first start, so a `config.d` file can't set the EU endpoint. `vibe-config` writes
+  `~/.vibe/config.toml` itself. Seen in a cloud sandbox: with `config.d/shared.toml`, Vibe used `api.mistral.ai`.
 - Two kits must not write the same file. The Vibe config belongs only in `vibe-config`.
 - Lifecycle hooks only see environment variables that are listed under `env:`.
 
