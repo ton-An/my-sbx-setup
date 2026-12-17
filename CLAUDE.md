@@ -126,6 +126,9 @@ git push cloud main        # later: git pull cloud main
   `vibe-config` marks its credential `optional: true` as a fallback if no cloud binding exists.
 - `~/.sbxenv.yaml` may set `workspace: ${{ env.projectDir }}` (the folder `sbx env` runs from),
   but the cloud would then reject the file.
+- The tunnel is named after `SANDBOX_NAME` (supplied by sbx, spec `sbx@1`) in the startup hook. Not at
+  install: the cloud runs install hooks while baking the template, before the sandbox has a name
+  (a cloud tunnel came up as `sandbox`).
 - The cloud has no access to the Mac, so no `host.docker.internal` and no host mounts.
   `cloud.sbxenv.yaml` copies the folder given as `--env-arg project=...` to
   `/home/agent/workspace/<folder name>` in `postCreate` (`sbx --cloud cp`, one-time, ignores `.gitignore`).

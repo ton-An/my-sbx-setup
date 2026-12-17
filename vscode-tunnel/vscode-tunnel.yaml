@@ -90,12 +90,7 @@ capabilities:
                         echo "Downloading $url"
                         curl -fsSL "$url" | tar -xz -C "$HOME/.local/bin" code
                         "$HOME/.local/bin/code" --version
-                        # The tunnel is named after the sandbox (the host name in the cloud, which
-                        # sets no SANDBOX_NAME), 20 characters at most, letters, digits and '-' only
-                        name=$(printf '%s' "${SANDBOX_NAME:-$(hostname)}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '-' | sed 's/^-*//' | cut -c1-20 | sed 's/-*$//')
-                        echo "${name:-sandbox}" > "$HOME/.tunnel-name"
                 user: "1000"
-                env: [SANDBOX_NAME]
                 description: Install the VS Code CLI from ${{ kit.args.repo }}
           startup:
               - command:
@@ -107,8 +102,11 @@ capabilities:
                         # A placeholder from the credential above. The proxy adds the real token.
                         [ -n "${VSCODE_TUNNEL_TOKEN:-}" ] || { echo "VSCODE_TUNNEL_TOKEN is not set: no vscode-tunnel secret, see README.md"; exit 0; }
                         code tunnel user login --provider github --access-token "$VSCODE_TUNNEL_TOKEN"
-                        exec code tunnel --accept-server-license-terms --name "$(cat "$HOME/.tunnel-name")"
+                        # Named after the sandbox, 20 characters at most, letters, digits and '-' only.
+                        # Read here, not at install: the cloud runs install before the sandbox has a name.
+                        name=$(printf '%s' "${SANDBOX_NAME:-}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '-' | sed 's/^-*//' | cut -c1-20 | sed 's/-*$//')
+                        exec code tunnel --accept-server-license-terms --name "${name:-sandbox}"
                 user: "1000"
-                env: [VSCODE_TUNNEL_TOKEN, MISTRAL_API_KEY, VIBE_ENABLE_TELEMETRY, VIBE_ENABLE_AUTO_UPDATE, GIT_TERMINAL_PROMPT]
+                env: [VSCODE_TUNNEL_TOKEN, SANDBOX_NAME, MISTRAL_API_KEY, VIBE_ENABLE_TELEMETRY, VIBE_ENABLE_AUTO_UPDATE, GIT_TERMINAL_PROMPT]
                 background: true
                 description: Sign in and run the tunnel
