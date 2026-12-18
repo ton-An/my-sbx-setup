@@ -12,7 +12,11 @@ kits:
 args:
     project:
         required: true
-        description: Folder to copy into the sandbox, usually --env-arg project="$PWD"
+        description: Your folder, usually --env-arg project="$PWD". Its Git origin is cloned, or without one the folder is copied
+    repo:
+        default: ""
+        description: Repo to clone instead, owner/name or a URL
+        pattern: '^[A-Za-z0-9._/:@-]*$'
 
 sandboxOptions:
     cpus: 4
@@ -20,10 +24,19 @@ sandboxOptions:
 
 lifecycle:
     postCreate:
-        # The cloud can't mount folders, so the project is copied in once (all files,
-        # .gitignore is not applied). Later local edits aren't synced.
-        - name: Upload the project
+        # The cloud can't mount folders. Clone repo, else the folder's origin, else copy the
+        # folder once (all files, .gitignore is not applied). Later local edits aren't synced.
+        - name: Get the project
           workdir: ${{ env.args.project }}
-          command: sbx --cloud cp . "$SBX_SANDBOX_NAME:/home/agent/workspace/$(basename "$PWD")"
+          command: |
+            r='${{ env.args.repo }}'
+            [ -n "$r" ] || r=$(git remote get-url origin 2>/dev/null) || r=
+            case "$r" in
+              "") exec sbx --cloud cp . "$SBX_SANDBOX_NAME:/home/agent/workspace/$(basename "$PWD")" ;;
+              git@github.com:*) r="https://github.com/${r#git@github.com:}" ;;
+              http*) ;;
+              *) r="https://github.com/$r" ;;
+            esac
+            sbx --cloud exec "$SBX_SANDBOX_NAME" git clone "$r" "/home/agent/workspace/$(basename "$r" .git)"
         - name: Keep running for 6 hours
           command: sbx ttl +5h "$SBX_SANDBOX_NAME"   # the cloud starts with 1 hour

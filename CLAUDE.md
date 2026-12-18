@@ -43,7 +43,7 @@ and `sbx --cloud env` refuses a reference as `agent`: the set goes under `kits:`
 ```sh
 sbx env plan                                  # preview, changes nothing
 sbx env create --name folio-local             # local, from the project folder
-sbx --cloud env create --name folio --env-arg project="$PWD" ~/sbx/cloud.sbxenv.yaml   # cloud, copies this folder in
+sbx --cloud env create --name folio --env-arg project="$PWD" ~/sbx/cloud.sbxenv.yaml   # cloud, clones its origin (or --env-arg repo=owner/name), else copies it
 sbx --cloud stop folio                        # pause, keeps the files
 sbx --cloud rm folio                          # delete, including unpulled work
 ```
@@ -130,8 +130,11 @@ git push cloud main        # later: git pull cloud main
   install: the cloud runs install hooks while baking the template, before the sandbox has a name
   (a cloud tunnel came up as `sandbox`).
 - The cloud has no access to the Mac, so no `host.docker.internal` and no host mounts.
-  `cloud.sbxenv.yaml` copies the folder given as `--env-arg project=...` to
-  `/home/agent/workspace/<folder name>` in `postCreate` (`sbx --cloud cp`, one-time, ignores `.gitignore`).
+  In `postCreate`, `cloud.sbxenv.yaml` clones the env arg `repo` (`owner/name` or URL), else the git
+  `origin` of the folder given as `--env-arg project=...` (SSH turned into HTTPS), into
+  `/home/agent/workspace/<repo name>` with `sbx --cloud exec ... git clone`. Without either it copies the
+  folder there (`sbx --cloud cp`, one-time, ignores `.gitignore`). Private repos don't clone yet:
+  the `github` credential only covers `api.github.com`, not `github.com`.
   With a file path, `env.projectDir` is the file's folder (`~/sbx`), and `sbx env` with `.` first
   needs a `sbxenv.yaml` there, so the start folder has to be passed as an arg.
 - Cloud sizes are fixed: 1 CPU/2 GB, 2/4, 4/8, 8/16, 16/32.
