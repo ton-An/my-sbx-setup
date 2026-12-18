@@ -5,11 +5,19 @@
 # pulls from Docker Hub, so the workflow pushes it there too.
 schemaVersion: "1"
 agent: vibe-cloud   # the kit below, by name
+# Named by an arg, not --name: the cloud doesn't set SANDBOX_NAME, which names the tunnel.
+name: ${{ env.args.name }}
+env:
+    SANDBOX_NAME: ${{ env.args.name }}
 
 kits:
     - docker.io/antonswebfabrik/vibe-cloud:latest
 
 args:
+    name:
+        required: true
+        description: Sandbox and tunnel name, e.g. --env-arg name=folio
+        pattern: '^[A-Za-z0-9][A-Za-z0-9-]{0,61}[A-Za-z0-9]$'
     project:
         required: true
         description: Your folder, usually --env-arg project="$PWD". Its Git origin is cloned, or without one the folder is copied

@@ -43,7 +43,7 @@ and `sbx --cloud env` refuses a reference as `agent`: the set goes under `kits:`
 ```sh
 sbx env plan                                  # preview, changes nothing
 sbx env create --name folio-local             # local, from the project folder
-sbx --cloud env create --name folio --env-arg project="$PWD" ~/sbx/cloud.sbxenv.yaml   # cloud, clones its origin (or --env-arg repo=owner/name), else copies it
+sbx --cloud env create --env-arg name=folio --env-arg project="$PWD" ~/sbx/cloud.sbxenv.yaml   # cloud, clones its origin (or --env-arg repo=owner/name), else copies it
 sbx --cloud stop folio                        # pause, keeps the files
 sbx --cloud rm folio                          # delete, including unpulled work
 ```
@@ -127,8 +127,11 @@ git push cloud main        # later: git pull cloud main
 - `~/.sbxenv.yaml` may set `workspace: ${{ env.projectDir }}` (the folder `sbx env` runs from),
   but the cloud would then reject the file.
 - The tunnel is named after `SANDBOX_NAME` (supplied by sbx, spec `sbx@1`) in the startup hook. Not at
-  install: the cloud runs install hooks while baking the template, before the sandbox has a name
-  (a cloud tunnel came up as `sandbox`).
+  install: the cloud runs install hooks while baking the template, before the sandbox has a name.
+  Seen in a cloud sandbox: the cloud doesn't set `SANDBOX_NAME` at all, so the tunnel came up as `sandbox`
+  and every cloud sandbox adopted the same tunnel. So `cloud.sbxenv.yaml` takes the name as the env arg
+  `name` and sets both `name:` and `env: SANDBOX_NAME` from it (`--env-arg name=folio`, not `--name`).
+  Not yet checked: that the cloud passes env-file `env:` into the startup hook.
 - The cloud has no access to the Mac, so no `host.docker.internal` and no host mounts.
   In `postCreate`, `cloud.sbxenv.yaml` clones the env arg `repo` (`owner/name` or URL), else the git
   `origin` of the folder given as `--env-arg project=...` (SSH turned into HTTPS), into

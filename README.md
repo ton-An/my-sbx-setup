@@ -72,7 +72,7 @@ sbx --cloud secret set github                 # asks for a token, e.g. from gh a
 
 ```sh
 sbx env create --name folio-local                                   # local, in the project folder
-sbx --cloud env create --name folio --env-arg project="$PWD" ~/sbx/cloud.sbxenv.yaml   # cloud, clones its origin (or --env-arg repo=owner/name), else copies it
+sbx --cloud env create --env-arg name=folio --env-arg project="$PWD" ~/sbx/cloud.sbxenv.yaml   # cloud, clones its origin (or --env-arg repo=owner/name), else copies it
 sbx --cloud stop folio                                              # pause, keeps the files
 sbx --cloud rm folio                                                # delete
 ```
