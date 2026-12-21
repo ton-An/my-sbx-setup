@@ -9,6 +9,7 @@ capabilities:
       config:
           install:
               allow:
+                  - "tailscale.com"
                   - "pkgs.tailscale.com"
           runtime:
               allow:
@@ -33,21 +34,14 @@ capabilities:
               - command:
                     - sh
                     - -c
-                    - |
-                        set -eu
-                        arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
-                        v=$(curl -fsSL https://pkgs.tailscale.com/stable/ | grep -o 'tailscale_[0-9.]*_'"$arch"'.tgz' | head -1)
-                        mkdir -p "$HOME/.local/bin"
-                        curl -fsSL "https://pkgs.tailscale.com/stable/$v" | tar -xz --strip-components=1 -C "$HOME/.local/bin" --wildcards '*/tailscale' '*/tailscaled'
-                        "$HOME/.local/bin/tailscale" version
-                user: "1000"
+                    - curl -fsSL https://tailscale.com/install.sh | sh
+                user: root
                 description: Install Tailscale
           startup:
               - command:
                     - sh
                     - -c
                     - |
-                        export PATH="$HOME/.local/bin:$PATH"
                         exec >/tmp/tailscale.log 2>&1
                         [ -n "${TS_AUTHKEY:-}" ] || { echo "TS_AUTHKEY is not set: no tailscale secret"; exit 0; }
                         # Same naming as the tunnel, so the tailnet host matches the sandbox
