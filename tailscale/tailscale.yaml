@@ -43,7 +43,6 @@ capabilities:
                     - -c
                     - |
                         exec >/tmp/tailscale.log 2>&1
-                        [ -n "${TS_AUTHKEY:-}" ] || { echo "TS_AUTHKEY is not set: no tailscale secret"; exit 0; }
                         tailscaled --tun=userspace-networking &
                         sleep 2
                         tailscale up --auth-key="$TS_AUTHKEY" --hostname="${SANDBOX_NAME:-sandbox}" --ssh
