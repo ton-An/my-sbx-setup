@@ -1,0 +1,52 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: tailscale
+description: Tailscale in userspace mode, joined with an auth key from `sbx secret set tailscale`
+
+capabilities:
+    - type: com.docker.sandbox/network-policy@1
+      config:
+          install:
+              allow:
+                  - "tailscale.com"
+                  - "pkgs.tailscale.com"
+          runtime:
+              allow:
+                  - "controlplane.tailscale.com"
+                  - "login.tailscale.com"
+                  - "log.tailscale.com"
+                  - "*.tailscale.com"
+                  - "*.tailscale.io"
+
+    - type: com.docker.sandbox/credential@1
+      optional: true
+      description: Tailscale auth key (reusable, ideally ephemeral)
+      config:
+          service: tailscale
+          phase: runtime
+          apiKey:
+              name: TS_AUTHKEY
+
+    - type: com.docker.sandbox/lifecycle@1
+      config:
+          install:
+              - command:
+                    - sh
+                    - -c
+                    - curl -fsSL https://tailscale.com/install.sh | sh
+                user: root
+                description: Install Tailscale
+          startup:
+              - command:
+                    - sh
+                    - -c
+                    - |
+                        tailscaled --tun=userspace-networking &
+                        sleep 2
+                        tailscale up --auth-key="$TS_AUTHKEY" --hostname="${SANDBOX_NAME:-sandbox}" --ssh
+                        wait
+                user: root
+                env: [TS_AUTHKEY, SANDBOX_NAME]
+                background: true
+                description: Run tailscaled and join the tailnet
