@@ -42,7 +42,6 @@ capabilities:
                     - sh
                     - -c
                     - |
-                        exec >/tmp/tailscale.log 2>&1
                         tailscaled --tun=userspace-networking &
                         sleep 2
                         tailscale up --auth-key="$TS_AUTHKEY" --hostname="${SANDBOX_NAME:-sandbox}" --ssh
