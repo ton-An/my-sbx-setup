@@ -18,3 +18,4 @@ kits:
           commit: 0692fa84f0ebaea641aee932ca7b2c5a90ad1f36
           cluster: usw2   # cloud sandboxes run in US West 2; must match the vscode-tunnel cloud secret
     - ref: ghcr.io/ton-an/my-sbx-setup/vibe-island:latest
+    - ref: ghcr.io/ton-an/my-sbx-setup/tailscale:latest

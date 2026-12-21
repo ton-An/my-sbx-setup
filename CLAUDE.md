@@ -15,7 +15,8 @@ VS Code fork on a Mac and from a phone.
 | `dep-docs/` | Trusted docs and API hosts, one list for all projects | local + cloud |
 | `vscode-tunnel/` | CLI from the VS Code fork, tunnel | local + cloud |
 | `vibe-island/` | Network access for the Vibe Island app | local + cloud |
-| `vibe-cloud/` | Kit set: Vibe and the four kits merged into one image, the only kit `cloud.sbxenv.yaml` uses | cloud |
+| `tailscale/` | Tailscale in userspace mode, joins with the `tailscale` secret (auth key) | local + cloud |
+| `vibe-cloud/` | Kit set: Vibe and the five kits merged into one image, the only kit `cloud.sbxenv.yaml` uses | cloud |
 | `.github/workflows/publish-kits.yml` | Builds every `<kit>/<kit>.yaml` and pushes it to `ghcr.io/ton-an/my-sbx-setup/<kit>:latest` (and `:<sha7>`) on push to main, sets last | cloud |
 
 This repo is cloned to `~/sbx` (not inside a project), and `~/.sbxenv.yaml` is a symlink to

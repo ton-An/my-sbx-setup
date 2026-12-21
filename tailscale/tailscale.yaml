@@ -1,0 +1,63 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: tailscale
+description: Tailscale in userspace mode, joined with an auth key from `sbx secret set tailscale`
+
+capabilities:
+    - type: com.docker.sandbox/network-policy@1
+      config:
+          install:
+              allow:
+                  - "pkgs.tailscale.com"
+          runtime:
+              allow:
+                  - "controlplane.tailscale.com"
+                  - "login.tailscale.com"
+                  - "log.tailscale.com"
+                  - "*.tailscale.com"
+                  - "*.tailscale.io"
+
+    - type: com.docker.sandbox/credential@1
+      optional: true
+      description: Tailscale auth key (reusable, ideally ephemeral)
+      config:
+          service: tailscale
+          phase: runtime
+          apiKey:
+              name: TS_AUTHKEY
+
+    - type: com.docker.sandbox/lifecycle@1
+      config:
+          install:
+              - command:
+                    - sh
+                    - -c
+                    - |
+                        set -eu
+                        arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+                        v=$(curl -fsSL https://pkgs.tailscale.com/stable/ | grep -o 'tailscale_[0-9.]*_'"$arch"'.tgz' | head -1)
+                        mkdir -p "$HOME/.local/bin"
+                        curl -fsSL "https://pkgs.tailscale.com/stable/$v" | tar -xz --strip-components=1 -C "$HOME/.local/bin" --wildcards '*/tailscale' '*/tailscaled'
+                        "$HOME/.local/bin/tailscale" version
+                user: "1000"
+                description: Install Tailscale
+          startup:
+              - command:
+                    - sh
+                    - -c
+                    - |
+                        export PATH="$HOME/.local/bin:$PATH"
+                        exec >/tmp/tailscale.log 2>&1
+                        [ -n "${TS_AUTHKEY:-}" ] || { echo "TS_AUTHKEY is not set: no tailscale secret"; exit 0; }
+                        # Same naming as the tunnel, so the tailnet host matches the sandbox
+                        name=$(printf '%s' "${SANDBOX_NAME:-sandbox}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '-' | sed 's/-*$//')
+                        mkdir -p "$HOME/.tailscale"
+                        tailscaled --tun=userspace-networking --state="$HOME/.tailscale/state" --socket="$HOME/.tailscale/sock" &
+                        sleep 2
+                        tailscale --socket="$HOME/.tailscale/sock" up --auth-key="$TS_AUTHKEY" --hostname="$name" --ssh
+                        wait
+                user: "1000"
+                env: [TS_AUTHKEY, SANDBOX_NAME]
+                background: true
+                description: Run tailscaled and join the tailnet
