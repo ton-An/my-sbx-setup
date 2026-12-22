@@ -2,13 +2,7 @@
 schemaVersion: "3"
 kind: mixin
 displayName: vibe-config
-description: Vibe config, Mistral EU access, Vibe as an ACP agent in VS Code
-
-args:
-    vscodeServerDir:
-        default: ".vscode-server-oss"
-        enum: [".vscode-server-oss", ".vscode-server", ".vscode-server-insiders"]
-        description: VS Code server folder in the sandbox's home, by build (Code - OSS, stable, Insiders)
+description: Vibe config and Mistral EU access
 
 capabilities:
     - type: com.docker.sandbox/network-policy@1
@@ -33,10 +27,6 @@ capabilities:
 
     - type: com.docker.sandbox/lifecycle@1
       config:
-          install:
-              - command: [mkdir, -p, "/home/agent/${{ kit.args.vscodeServerDir }}/data/User/globalStorage"]
-                user: "1000"
-                description: Folder for the VS Code agent host config
           files:
               # config.toml itself, because Vibe ranks config.d/*.toml below it and writes its
               # own config.toml (global endpoint) on first start. Replaced on every create.
@@ -52,19 +42,3 @@ capabilities:
                     browser_auth_base_url = "https://console.mistral.ai"
                     browser_auth_api_base_url = "https://console.mistral.ai/api"
                     backend = "mistral"
-              # Read by the agent host before any client connects, so the
-              # browser on a phone sees Vibe as well.
-              - path: /home/agent/${{ kit.args.vscodeServerDir }}/data/User/globalStorage/agent-host-config.json
-                overwrite: false
-                description: Register Vibe as an ACP agent
-                content: |
-                    {
-                        "acpAgentEnabled": true,
-                        "acpAgents": [
-                            {
-                                "id": "vibe",
-                                "displayName": "Mistral Vibe",
-                                "command": "/home/agent/.local/bin/vibe-acp"
-                            }
-                        ]
-                    }

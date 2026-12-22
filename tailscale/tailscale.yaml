@@ -1,0 +1,70 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: tailscale
+description: Tailscale mesh VPN, signed in with an auth key from the sbx secret store
+
+capabilities:
+    - type: com.docker.sandbox/privileged@1
+      description: tailscaled needs NET_ADMIN to create the TUN interface
+
+    - type: com.docker.sandbox/network-policy@1
+      config:
+          install:
+              allow:
+                  - "pkgs.tailscale.com"
+          runtime:
+              allow:
+                  - "login.tailscale.com"
+                  - "controlplane.tailscale.com"
+                  - "*.derp.tailscale.com"
+                  - "derp.tailscale.com"
+                  - "pkgs.tailscale.com"
+
+    # Required: create fails without a bound `tailscale` secret.
+    - type: com.docker.sandbox/credential@1
+      description: Tailscale auth key for node registration
+      config:
+          service: tailscale
+          phase: runtime
+          apiKey:
+              name: TAILSCALE_AUTH_KEY
+
+    - type: com.docker.sandbox/lifecycle@1
+      config:
+          install:
+              - command:
+                    - sh
+                    - -c
+                    - |
+                        set -eu
+                        curl -fsSL https://tailscale.com/install.sh | sh
+                        tailscaled --version
+                user: "0"
+                description: Install Tailscale
+          startup:
+              - command:
+                    - sh
+                    - -c
+                    - |
+                        set -eu
+                        exec >/tmp/tailscale.log 2>&1
+                        if ! pgrep tailscaled >/dev/null; then
+                            tailscaled --state=/var/lib/tailscale/tailscaled.state \
+                                --socket=/var/run/tailscale/tailscaled.sock &
+                            for i in $(seq 1 15); do
+                                [ -S /var/run/tailscale/tailscaled.sock ] && break
+                                sleep 1
+                            done
+                        fi
+                        # Sign in if not logged in; the required credential guarantees the key.
+                        if ! tailscale status --peers=false >/dev/null 2>&1; then
+                            # Sanitize SANDBOX_NAME into a valid hostname.
+                            name=$(printf '%s' "${SANDBOX_NAME:-}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '-' | sed 's/^-*//' | cut -c1-20 | sed 's/-*$//')
+                            tailscale up --authkey="$TAILSCALE_AUTH_KEY" --hostname="${name:-sandbox}"
+                        fi
+                        tailscale status
+                user: "0"
+                env: [TAILSCALE_AUTH_KEY, SANDBOX_NAME]
+                background: true
+                description: Start tailscaled and sign in to the tailnet

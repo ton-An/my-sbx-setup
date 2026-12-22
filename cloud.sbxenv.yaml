@@ -5,7 +5,7 @@
 # pulls from Docker Hub, so the workflow pushes it there too.
 schemaVersion: "1"
 agent: vibe-cloud   # the kit below, by name
-# Named by an arg, not --name: the cloud doesn't set SANDBOX_NAME, which names the tunnel.
+# Named by an arg, not --name: the cloud doesn't set SANDBOX_NAME, which names the tailscale node.
 name: ${{ env.args.name }}
 env:
     SANDBOX_NAME: ${{ env.args.name }}
@@ -16,7 +16,7 @@ kits:
 args:
     name:
         required: true
-        description: Sandbox and tunnel name, e.g. --env-arg name=folio
+        description: Sandbox and tailscale node name, e.g. --env-arg name=folio
         pattern: '^[A-Za-z0-9][A-Za-z0-9-]{0,61}[A-Za-z0-9]$'
     project:
         required: true

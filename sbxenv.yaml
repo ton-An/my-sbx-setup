@@ -3,18 +3,14 @@
 # Keep kits and sandboxOptions in step with cloud.sbxenv.yaml.
 schemaVersion: "1"
 agent: vibe
-workspace: ${{ env.projectDir }}   # the folder sbx env runs from
+workspace: ${{ env.projectDir }} # the folder sbx env runs from
 
 kits:
     - ./sbx/vibe-config
     - ./sbx/dep-docs
-    - source: ./sbx/vscode-tunnel
-      args:
-          repo: ton-An/vscode
-          commit: 0692fa84f0ebaea641aee932ca7b2c5a90ad1f36
-          cluster: euw   # region new tunnels land in, see README.md
     - ./sbx/vibe-island
-    - ghcr.io/ton-an/my-sbx-setup/vibe:latest   # Docker's Vibe kit, built by the workflow with VIBE_VERSION
+    - ./sbx/tailscale
+    - ghcr.io/ton-an/my-sbx-setup/vibe:latest # Docker's Vibe kit, built by the workflow with VIBE_VERSION
 
 sandboxOptions:
     cpus: 4
