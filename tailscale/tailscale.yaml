@@ -9,6 +9,7 @@ capabilities:
       config:
           install:
               allow:
+                  - "tailscale.com"
                   - "pkgs.tailscale.com"
           runtime:
               allow:
