@@ -1,5 +1,6 @@
 # Cloud sandboxes. Pass this path to sbx --cloud env, which skips ~/.sbxenv.yaml.
 # Keep sandboxOptions in step with sbxenv.yaml. Secrets are set by hand in the cloud store, see README.md.
+# Local and cloud use the shared interactive tailscale kit.
 # A cloud launch from an env file takes one v3 kit, so Vibe and this repo's kits come
 # merged as vibe-cloud (vibe-cloud/vibe-cloud.yaml), published on every push. The cloud only
 # pulls from Docker Hub, so the workflow pushes it there too.

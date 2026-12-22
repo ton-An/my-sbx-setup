@@ -2,7 +2,7 @@
 schemaVersion: "3"
 kind: mixin
 displayName: tailscale
-description: Tailscale mesh VPN, signed in with an auth key from the sbx secret store
+description: Tailscale userspace networking with interactive login and Kettu TCP forwarding
 
 capabilities:
     - type: com.docker.sandbox/network-policy@1
@@ -17,17 +17,8 @@ capabilities:
                   - "controlplane.tailscale.com"
                   - "*.derp.tailscale.com"
                   - "derp.tailscale.com"
-                  - "pkgs.tailscale.com"
 
-    # Required: create fails without a bound `tailscale` secret.
-    - type: com.docker.sandbox/credential@1
-      description: Tailscale auth key for node registration
-      config:
-          service: tailscale
-          phase: runtime
-          apiKey:
-              name: TAILSCALE_AUTH_KEY
-
+    # Interactive login is used locally and in the cloud; each sandbox keeps its own node state.
     - type: com.docker.sandbox/lifecycle@1
       config:
           install:
@@ -46,23 +37,99 @@ capabilities:
                     - -c
                     - |
                         set -eu
-                        exec >/tmp/tailscale.log 2>&1
-                        if ! pgrep tailscaled >/dev/null; then
-                            tailscaled --state=/var/lib/tailscale/tailscaled.state \
-                                --socket=/var/run/tailscale/tailscaled.sock &
-                            for i in $(seq 1 15); do
-                                [ -S /var/run/tailscale/tailscaled.sock ] && break
-                                sleep 1
-                            done
-                        fi
-                        # Sign in if not logged in; the required credential guarantees the key.
-                        if ! tailscale status --peers=false >/dev/null 2>&1; then
-                            # Sanitize SANDBOX_NAME into a valid hostname.
-                            name=$(printf '%s' "${SANDBOX_NAME:-}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '-' | sed 's/^-*//' | cut -c1-20 | sed 's/-*$//')
-                            tailscale up --authkey="$TAILSCALE_AUTH_KEY" --hostname="${name:-sandbox}"
-                        fi
-                        tailscale status
+                        socket=/var/run/tailscale/tailscaled.sock
+                        mkdir -p /var/lib/tailscale /var/run/tailscale
+                        chmod 0700 /var/lib/tailscale
+                        while :; do
+                            tailscaled --tun=userspace-networking \
+                                --state=/var/lib/tailscale/tailscaled.state \
+                                --statedir=/var/lib/tailscale \
+                                --socket="$socket" >>/tmp/tailscale-daemon.log 2>&1 || true
+                            echo "tailscaled exited; restarting" >>/tmp/tailscale-daemon.log
+                            sleep 2
+                        done
                 user: "0"
-                env: [TAILSCALE_AUTH_KEY, SANDBOX_NAME]
                 background: true
-                description: Start tailscaled and sign in to the tailnet
+                description: Run Tailscale in userspace mode
+              - command:
+                    - sh
+                    - -c
+                    - |
+                        set -eu
+                        socket=/var/run/tailscale/tailscaled.sock
+                        lock=/tmp/tailscale-login.lock
+                        if ! mkdir "$lock" 2>/dev/null; then
+                            pid=$(cat "$lock/pid" 2>/dev/null || true)
+                            if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+                                echo "Tailscale login is already running (pid $pid)."
+                                exit 0
+                            fi
+                            rm -f "$lock/pid"
+                            rmdir "$lock" 2>/dev/null || true
+                            mkdir "$lock"
+                        fi
+                        echo $$ >"$lock/pid"
+                        cleanup() {
+                            rm -f "$lock/pid"
+                            rmdir "$lock" 2>/dev/null || true
+                        }
+                        trap cleanup EXIT
+                        trap 'exit 1' HUP INT TERM
+                        exec >>/tmp/tailscale.log 2>&1
+                        printf '\n--- Tailscale startup ---\n'
+                        ready=0
+                        for i in $(seq 1 60); do
+                            if [ -S "$socket" ] && tailscale --socket="$socket" status --json >/dev/null 2>&1; then
+                                ready=1
+                                break
+                            fi
+                            sleep 1
+                        done
+                        [ "$ready" -eq 1 ] || { echo "tailscaled did not answer at $socket"; exit 1; }
+                        name=$(printf '%s' "${SANDBOX_NAME:-}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '-' | sed 's/^-*//' | cut -c1-20 | sed 's/-*$//')
+                        echo "Open the login URL below on your Mac or iPhone."
+                        tailscale --socket="$socket" up \
+                            --hostname="${name:-sandbox}" \
+                            --accept-dns=false \
+                            --netfilter-mode=off
+                        tailscale --socket="$socket" serve --bg --yes \
+                            --tcp=4567 tcp://127.0.0.1:4567
+                        # Userspace Tailscale has no interface for Kettu to discover.
+                        # Advertise its IPv4 address explicitly when Kettu is present.
+                        if command -v jq >/dev/null 2>&1 &&
+                            [ -x /home/agent/.local/bin/kettu ] &&
+                            command -v sudo >/dev/null 2>&1; then
+                            kettu_agent() {
+                                sudo -n -u agent env HOME=/home/agent \
+                                    /home/agent/.local/bin/kettu "$@"
+                            }
+                            ip=$(tailscale --socket="$socket" status --json 2>/dev/null |
+                                jq -r '((.TailscaleIPs // .Self.TailscaleIPs // []) | map(select(test("^[0-9.]+$"))) | .[0] // empty)' 2>/dev/null || true)
+                            if [ -n "$ip" ]; then
+                                echo "Kettu direct address: $ip:4567"
+                                kettu_ready=0
+                                for i in $(seq 1 30); do
+                                    if kettu_agent status >/dev/null 2>&1; then
+                                        kettu_ready=1
+                                        if ! kettu_agent direct 2>/dev/null |
+                                            grep -F "$ip:4567" >/dev/null; then
+                                            if ! kettu_agent direct add "$ip:4567"; then
+                                                echo "Could not add $ip:4567 automatically; add it as the agent user before pairing."
+                                            fi
+                                        fi
+                                        break
+                                    fi
+                                    sleep 1
+                                done
+                                [ "$kettu_ready" -eq 1 ] || echo "Kettu was not ready; add $ip:4567 as the agent user before pairing."
+                            else
+                                echo "No Tailscale IPv4 address found; add it with kettu direct add before pairing."
+                            fi
+                        else
+                            echo "Kettu address auto-configuration skipped; add the Tailscale IP with kettu direct add before pairing."
+                        fi
+                        tailscale --socket="$socket" status || true
+                user: "0"
+                env: [SANDBOX_NAME]
+                background: true
+                description: Wait for interactive login and forward Kettu
