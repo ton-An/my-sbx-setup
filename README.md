@@ -11,6 +11,7 @@ from the Kettu app — no account, no relay.
 | `sbxenv.yaml` | Local sandboxes. Linked from `~/.sbxenv.yaml` |
 | `cloud.sbxenv.yaml` | Cloud sandboxes. Pass its path. Uses `vibe-cloud` from Docker Hub |
 | `vibe-config/` | Vibe config, Mistral EU key |
+| `github/` | GitHub injection rules for git push and the API |
 | `tailscale/` | Tailscale mesh VPN, signed in with an auth key |
 | `kettu/` | Kettu daemon, direct connections on port 4567 over Tailscale |
 | `dep-docs/` | Hosts the sandbox may reach |
@@ -55,11 +56,10 @@ sbx --cloud secret set-custom --name mistral-eu --env MISTRAL_API_KEY \
   --host api.eu.mistral.ai --header Authorization --format 'Bearer %s'   # asks for the key
 sbx --cloud secret set-custom --name tailscale --env TAILSCALE_AUTH_KEY \
   --host login.tailscale.com --host controlplane.tailscale.com           # asks for the auth key
+sbx --cloud secret set github                 # asks for a token, e.g. from gh auth token
 ```
 
-GitHub needs nothing here: `cloud.sbxenv.yaml` resolves it on your Mac at create
-(its `secrets:` block runs `gh auth token`, snapshotted). Kettu needs no secret
-either: pairing happens once per sandbox, in the app (see Connect).
+Kettu needs no secret: pairing happens once per sandbox, in the app (see Connect).
 
 ## Use
 

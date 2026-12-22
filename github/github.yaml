@@ -1,0 +1,32 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: github
+description: GitHub injection rules; the token value comes from the env file or secret store
+
+capabilities:
+    - type: com.docker.sandbox/network-policy@1
+      config:
+          runtime:
+              allow:
+                  - "github.com"
+                  - "api.github.com"
+
+    - type: com.docker.sandbox/credential@1
+      optional: true
+      description: GitHub token for git and the API
+      config:
+          service: github
+          phase: runtime
+          apiKey:
+              name: GH_TOKEN
+              inject:
+                  - domain: api.github.com
+                    header: Authorization
+                    format: "Bearer %s"
+                  # git's smart-HTTP rejects Bearer; Basic with the token as
+                  # password is the form github.com accepts for a push.
+                  - domain: github.com
+                    header: Authorization
+                    format: "%s"
+                    username: x-access-token
