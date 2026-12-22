@@ -55,7 +55,7 @@ sbx --cloud secret set-custom --name mistral-eu --env MISTRAL_API_KEY \
   --host api.eu.mistral.ai --header Authorization --format 'Bearer %s'   # asks for the key
 sbx --cloud secret set-custom --name tailscale --env TAILSCALE_AUTH_KEY \
   --host login.tailscale.com --host controlplane.tailscale.com           # asks for the auth key
-sbx --cloud secret set github                 # asks for a token, e.g. from gh auth token
+sbx --cloud secret set github --sandbox folio   # asks for a token; repeat for each sandbox name you create
 ```
 
 Kettu needs no secret: pairing happens once per sandbox, in the app (see Connect).
