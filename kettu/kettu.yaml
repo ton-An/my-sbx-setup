@@ -1,0 +1,51 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: kettu
+description: Kettu daemon, reached directly over Tailscale, no account or relay
+
+capabilities:
+    - type: com.docker.sandbox/network-policy@1
+      config:
+          install:
+              allow:
+                  - "github.com"
+                  - "release-assets.githubusercontent.com"
+                  - "objects.githubusercontent.com"
+          # No runtime egress: devices reach the daemon inbound over Tailscale,
+          # and the relay stays unreachable on purpose.
+
+    - type: com.docker.sandbox/lifecycle@1
+      config:
+          install:
+              - command:
+                    - sh
+                    - -c
+                    - |
+                        set -eu
+                        curl -fsSL "https://github.com/KettuAI/Kettu/releases/latest/download/install.sh" -o /tmp/kettu-install.sh
+                        KETTU_RELEASES_URL="https://github.com/KettuAI/Kettu/releases" \
+                            sh /tmp/kettu-install.sh --no-service
+                        test -x "$HOME/.local/bin/kettu"
+                user: "1000"
+                description: Install the latest Kettu daemon
+          startup:
+              - command:
+                    - sh
+                    - -c
+                    - |
+                        set -eu
+                        export PATH="$HOME/.local/bin:$PATH"
+                        exec >/tmp/kettu.log 2>&1
+                        kettu run &
+                        for i in $(seq 1 15); do
+                            kettu status >/dev/null 2>&1 && break
+                            sleep 1
+                        done
+                        # Fixed port before pairing: changing it later needs re-pairing.
+                        kettu direct port 4567 --yes
+                        kettu status
+                        wait
+                user: "1000"
+                background: true
+                description: Run the Kettu daemon with direct connections on port 4567
