@@ -5,9 +5,6 @@ displayName: tailscale
 description: Tailscale mesh VPN, signed in with an auth key from the sbx secret store
 
 capabilities:
-    - type: com.docker.sandbox/privileged@1
-      description: tailscaled needs NET_ADMIN to create the TUN interface
-
     - type: com.docker.sandbox/network-policy@1
       config:
           install:
