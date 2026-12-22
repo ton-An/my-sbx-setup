@@ -10,7 +10,7 @@ from the Kettu app — no account, no relay.
 |---|---|
 | `sbxenv.yaml` | Local sandboxes. Linked from `~/.sbxenv.yaml` |
 | `cloud.sbxenv.yaml` | Cloud sandboxes. Pass its path. Uses `vibe-cloud` from Docker Hub |
-| `vibe-config/` | Vibe config, Mistral EU key |
+| `vibe-config/` | Vibe config and Mistral EU/US regional access |
 | `github/` | GitHub injection rules for git push and the API |
 | `tailscale/` | Shared local/cloud Tailscale userspace node with interactive login |
 | `kettu/` | Kettu daemon, direct connections on port 4567 over Tailscale |
@@ -41,7 +41,8 @@ Local:
 
 ```sh
 ln -s ~/sbx/sbxenv.yaml ~/.sbxenv.yaml
-sbx secret set mistral-eu                     # asks for the key
+sbx secret set mistral-regional              # regional EU/US key
+sbx secret set mistral                        # base kit; use the same key
 sbx secret set github                         # asks for a token, e.g. from gh auth token
 ```
 
@@ -51,10 +52,16 @@ Cloud:
 sbx login
 sbx --cloud policy init balanced
 sbx --cloud setup ssh
-sbx --cloud secret set-custom --name mistral-eu --env MISTRAL_API_KEY \
-  --host api.eu.mistral.ai --header Authorization --format 'Bearer %s'   # asks for the key
+sbx --cloud secret set mistral                        # base kit; use the same key
+sbx --cloud secret set-custom --name mistral-regional --env MISTRAL_API_KEY \
+  --host api.eu.mistral.ai --host api.us.mistral.ai \
+  --header Authorization --format 'Bearer %s'          # asks for the regional key
 sbx --cloud secret set github                 # asks for a token, e.g. from gh auth token
 ```
+
+Use the same Mistral key for `mistral` and `mistral-regional`; Mistral accepts it across regions.
+For an existing cloud `mistral-regional` secret, run `sbx --cloud secret rm mistral-regional` and then
+the `set-custom` command above to register both hosts.
 
 Tailscale needs no entry in either secret store.
 
@@ -69,7 +76,8 @@ sbx --cloud stop folio                                              # pause, kee
 sbx --cloud rm folio                                                # delete
 ```
 
-Cloud sandboxes run for 6 hours. Changes to kits or secrets only apply to new sandboxes.
+Cloud sandboxes run for 6 hours. Kit changes require new sandboxes. Cloud secret changes
+also require recreation; local service-secret updates can apply to running sandboxes.
 Publish the updated kits before creating a cloud sandbox; the cloud pulls the merged
 `vibe-cloud` image from Docker Hub.
 

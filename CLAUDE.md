@@ -11,7 +11,7 @@ VS Code fork on a Mac and from a phone.
 | `sbxenv.yaml` | Local environment, symlinked from `~/.sbxenv.yaml`, mounts the current folder | local |
 | `cloud.sbxenv.yaml` | Cloud environment, passed by path | cloud |
 | `README.md` | Short overview for people | - |
-| `vibe-config/` | Vibe config, Mistral EU access and key (credential is optional), Vibe as ACP agent | local + cloud |
+| `vibe-config/` | Vibe config and Mistral EU/US regional access (credentials are optional) | local + cloud |
 | `dep-docs/` | Trusted docs and API hosts, one list for all projects | local + cloud |
 | `vscode-tunnel/` | CLI from the VS Code fork, tunnel | local + cloud |
 | `vibe-island/` | Network access for the Vibe Island app | local + cloud |
@@ -48,7 +48,8 @@ sbx --cloud stop folio                        # pause, keeps the files
 sbx --cloud rm folio                          # delete, including unpulled work
 ```
 
-Kit, secret and resource changes only apply to newly created sandboxes.
+Kit and resource changes only apply to newly created sandboxes. Cloud secret changes also require
+recreation; local service-secret updates can apply to running sandboxes.
 
 Once, on the Mac. The sandbox only ever gets placeholders. The tunnel token comes from the
 `code` CLI's own GitHub sign-in (VS Code's GitHub app). With `VSCODE_CLI_DISABLE_KEYCHAIN_ENCRYPT`
@@ -61,7 +62,8 @@ This replaces any tunnel login the Mac's own `code` CLI had. Untested on a Mac.
 VSCODE_CLI_DISABLE_KEYCHAIN_ENCRYPT=1 code tunnel user login --provider github
 
 ln -s ~/sbx/sbxenv.yaml ~/.sbxenv.yaml
-sbx secret set mistral-eu                     # the service vibe-config declares
+sbx secret set mistral-regional              # regional EU/US key
+sbx secret set mistral                        # base kit; use the same key
 security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx secret set vscode-tunnel
 sbx secret set github                         # the normal GitHub secret
 ```
@@ -72,9 +74,11 @@ Once, before the first cloud sandbox:
 sbx login
 sbx --cloud policy init balanced
 sbx --cloud setup ssh
-sbx --cloud secret set-custom --name mistral-eu --env MISTRAL_API_KEY \
-  --host api.eu.mistral.ai --header Authorization --format 'Bearer %s'
-# The second --host must match the kit arg `cluster` in vibe-cloud/vibe-cloud.yaml.
+sbx --cloud secret set mistral                        # base kit; use the same key
+sbx --cloud secret set-custom --name mistral-regional --env MISTRAL_API_KEY \
+  --host api.eu.mistral.ai --host api.us.mistral.ai \
+  --header Authorization --format 'Bearer %s'
+# The vscode-tunnel secret below keeps its own regional --host flags.
 security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx --cloud secret set-custom --name vscode-tunnel --env VSCODE_TUNNEL_TOKEN \
   --host global.rel.tunnels.api.visualstudio.com --host usw2.rel.tunnels.api.visualstudio.com \
   --header Authorization --format 'github client_id=01ab8ac9400c4e429b23 %s' --value-stdin
@@ -153,7 +157,9 @@ git push cloud main        # later: git pull cloud main
   Its `version` arg is a build arg: passing it at launch can't change a published image.
 - Vibe's `config.d/*.toml` ranks below `~/.vibe/config.toml`, and Vibe writes its own `config.toml` (global
   `api.mistral.ai`) on first start, so a `config.d` file can't set the EU endpoint. `vibe-config` writes
-  `~/.vibe/config.toml` itself. Seen in a cloud sandbox: with `config.d/shared.toml`, Vibe used `api.mistral.ai`.
+  `~/.vibe/config.toml` itself. Its network and credential rules also cover `api.us.mistral.ai`; change
+  `api_base` manually to use that endpoint. Mistral accepts the same key across regions; register it for both
+  the base `mistral` service and the regional `mistral-regional` service, whose cloud custom secret lists both hosts.
 - Two kits must not write the same file. The Vibe config belongs only in `vibe-config`.
 - Lifecycle hooks only see environment variables that are listed under `env:`.
 
@@ -220,7 +226,7 @@ Never run yet: any of this in a real sandbox. Open questions, in order:
 5. Does the cloud tunnel sign in with the `vscode-tunnel` custom secret and the `github` secret? If the tunnel log shows a 401
    from a `*.rel.tunnels...` host, `cluster` or the secret's host list is wrong.
 6. Where do cloud sandboxes run? Seen: Azure US West 2 (tunnel cluster `usw2`), so Mistral EU is
-   reached from the US.
+   reached from the US unless you manually change the endpoint.
 
 Tunnel log inside the sandbox: `/tmp/vscode-tunnel.log`
 

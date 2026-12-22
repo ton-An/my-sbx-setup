@@ -10,18 +10,22 @@ capabilities:
           runtime:
               allow:
                   - api.eu.mistral.ai:443
+                  - api.us.mistral.ai:443
 
     # Local: the sbx credential. Cloud: skipped if unsupported (key comes from the cloud secret).
     - type: com.docker.sandbox/credential@1
       optional: true
       config:
-          service: mistral-eu
+          service: mistral-regional
           phase: runtime
           apiKey:
               name: MISTRAL_API_KEY
               proxyManaged: true
               inject:
                   - domain: api.eu.mistral.ai
+                    header: Authorization
+                    format: "Bearer %s"
+                  - domain: api.us.mistral.ai
                     header: Authorization
                     format: "Bearer %s"
 
