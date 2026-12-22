@@ -12,5 +12,6 @@ kits:
     - ref: ghcr.io/ton-an/my-sbx-setup/vibe:latest   # version: VIBE_VERSION in the workflow
     - ref: ghcr.io/ton-an/my-sbx-setup/vibe-config:latest
     - ref: ghcr.io/ton-an/my-sbx-setup/dep-docs:latest
+    - ref: ghcr.io/ton-an/my-sbx-setup/github:latest
     - ref: ghcr.io/ton-an/my-sbx-setup/kettu:latest
     - ref: ghcr.io/ton-an/my-sbx-setup/vibe-island:latest
