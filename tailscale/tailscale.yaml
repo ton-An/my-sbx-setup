@@ -11,12 +11,11 @@ capabilities:
               allow:
                   - "tailscale.com"
                   - "pkgs.tailscale.com"
+          # Regional DERP hosts are derpNN.tailscale.com, not *.derp.tailscale.com.
           runtime:
               allow:
-                  - "login.tailscale.com"
-                  - "controlplane.tailscale.com"
-                  - "*.derp.tailscale.com"
-                  - "derp.tailscale.com"
+                  - "tailscale.com"
+                  - "*.tailscale.com"
 
     # Interactive login is used locally and in the cloud; each sandbox keeps its own node state.
     - type: com.docker.sandbox/lifecycle@1
