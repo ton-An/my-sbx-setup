@@ -16,7 +16,7 @@ on:
     workflow_dispatch:
 
 env:
-    VIBE_VERSION: 3.2.4   # the Vibe release, https://pypi.org/project/mistral-vibe/
+    VIBE_VERSION: 3.2.9   # the Vibe release, https://pypi.org/project/mistral-vibe/
 
 permissions:
     contents: read
