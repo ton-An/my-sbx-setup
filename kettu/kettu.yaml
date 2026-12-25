@@ -15,6 +15,7 @@ capabilities:
                   - "www.kettu.sh"
                   - "cdn.agentclientprotocol.com"
                   - "download.kettu.sh"
+                  - "push.kettu.sh"
           # No runtime egress: devices reach the daemon inbound over Tailscale,
           # and the relay stays unreachable on purpose.
 
