@@ -12,6 +12,9 @@ capabilities:
                   - "github.com"
                   - "release-assets.githubusercontent.com"
                   - "objects.githubusercontent.com"
+                  - "www.kettu.sh"
+                  - "cdn.agentclientprotocol.com"
+                  - "download.kettu.sh"
           # No runtime egress: devices reach the daemon inbound over Tailscale,
           # and the relay stays unreachable on purpose.
 
