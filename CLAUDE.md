@@ -14,7 +14,6 @@ VS Code fork on a Mac and from a phone.
 | `vibe-config/` | Vibe config and Mistral EU/US regional access (credentials are optional) | local + cloud |
 | `dep-docs/` | Trusted docs and API hosts, one list for all projects | local + cloud |
 | `vscode-tunnel/` | CLI from the VS Code fork, tunnel | local + cloud |
-| `vibe-island/` | Network access for the Vibe Island app | local + cloud |
 | `vibe-cloud/` | Kit set: Vibe and the four kits merged into one image, the only kit `cloud.sbxenv.yaml` uses | cloud |
 | `.github/workflows/publish-kits.yml` | Builds every `<kit>/<kit>.yaml` and pushes it to `ghcr.io/ton-an/my-sbx-setup/<kit>:latest` (and `:<sha7>`) on push to main, sets last | cloud |
 
@@ -133,9 +132,8 @@ git push cloud main        # later: git pull cloud main
 - The tunnel is named after `SANDBOX_NAME` (supplied by sbx, spec `sbx@1`) in the startup hook. Not at
   install: the cloud runs install hooks while baking the template, before the sandbox has a name.
   Seen in a cloud sandbox: the cloud doesn't set `SANDBOX_NAME` at all, so the tunnel came up as `sandbox`
-  and every cloud sandbox adopted the same tunnel. So `cloud.sbxenv.yaml` takes the name as the env arg
-  `name` and sets both `name:` and `env: SANDBOX_NAME` from it (`--env-arg name=folio`, not `--name`).
-  Not yet checked: that the cloud passes env-file `env:` into the startup hook.
+  and every cloud sandbox adopted the same tunnel. `cloud.sbxenv.yaml` takes the name as the env arg
+  `name` (`--env-arg name=folio`, not `--name`). No kit reads `SANDBOX_NAME` now.
 - The cloud has no access to the Mac, so no `host.docker.internal` and no host mounts.
   In `postCreate`, `cloud.sbxenv.yaml` clones the env arg `repo` (`owner/name` or URL), else the git
   `origin` of the folder given as `--env-arg project=...` (SSH turned into HTTPS), into

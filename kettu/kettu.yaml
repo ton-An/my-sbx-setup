@@ -2,7 +2,7 @@
 schemaVersion: "3"
 kind: mixin
 displayName: kettu
-description: Kettu daemon, reached directly over Tailscale, no account or relay
+description: Kettu daemon, reached through Kettu's relays with a Kettu account
 
 capabilities:
     - type: com.docker.sandbox/network-policy@1
@@ -16,8 +16,13 @@ capabilities:
                   - "cdn.agentclientprotocol.com"
                   - "download.kettu.sh"
                   - "push.kettu.sh"
-          # No runtime egress: devices reach the daemon inbound over Tailscale,
-          # and the relay stays unreachable on purpose.
+          runtime:
+              allow:
+                  - "www.kettu.sh"     # account sign-in
+                  - "relay.kettu.sh"   # relay node list and fallback relay
+                  - "push.kettu.sh"
+                  # The one Sponsor Pool node allowed: update if its address or port changes.
+                  - "195.201.35.111:44755"
 
     - type: com.docker.sandbox/lifecycle@1
       config:
@@ -41,15 +46,7 @@ capabilities:
                         set -eu
                         export PATH="$HOME/.local/bin:$PATH"
                         exec >/tmp/kettu.log 2>&1
-                        kettu run &
-                        for i in $(seq 1 15); do
-                            kettu status >/dev/null 2>&1 && break
-                            sleep 1
-                        done
-                        # Fixed port before pairing: changing it later needs re-pairing.
-                        kettu direct port 4567 --yes
-                        kettu status
-                        wait
+                        exec kettu run
                 user: "1000"
                 background: true
-                description: Run the Kettu daemon with direct connections on port 4567
+                description: Run the Kettu daemon
