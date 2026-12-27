@@ -11,6 +11,7 @@ kits:
     - ./sbx/kettu
     - ghcr.io/ton-an/my-sbx-setup/vibe:latest # Docker's Vibe kit, built by the workflow with VIBE_VERSION
     - ./sbx/vibe-acp
+    - docker.io/docker/narwhal-moby-agent:latest
 
 sandboxOptions:
     cpus: 4
