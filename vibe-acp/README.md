@@ -1,15 +1,32 @@
 # Vibe ACP cloud bridge
 
-`vibe_acp_cloud.py` lets Narwhal cloud sessions use Vibe 3.2.9 without changing the Vibe installation.
+`wrapper.mjs` lets Narwhal cloud sessions use an unmodified `vibe-acp`. It is a 120-line Node wrapper around the official TypeScript MCP-over-ACP HTTP bridge and `mcp-remote`; it replaces the earlier Python proxy.
 
-Narwhal launches the proxy instead of `vibe-acp`. The proxy starts the unmodified `vibe-acp` and forwards ordinary ACP traffic in both directions. Its initialize response adds `mcpCapabilities.acp: true`.
+Narwhal launches the wrapper instead of `vibe-acp`. The wrapper starts Vibe and forwards ordinary ACP traffic. Its initialize response adds `mcpCapabilities.acp: true` and `mcpCapabilities.http: true`.
 
-When Narwhal declares an MCP server with `type: "acp"`, the proxy replaces only that declaration with a stdio MCP server running the same executable in child mode. The child translates Vibe's legacy stdio MCP into MCP 2026-07-28 requests over `mcp/message`. Other HTTP and stdio declarations pass through unchanged.
+For each Narwhal MCP declaration with `type: "acp"`, the wrapper starts the official bridge on authenticated loopback HTTP and gives Vibe a stdio declaration running `mcp-remote --protocol auto --transport http-only --no-oauth`. Vibe therefore uses its working stdio MCP client while the bridge carries the session attribution over ACP. Other MCP declarations pass through unchanged. There is no public listener, tunnel, or additional network permission.
 
-The proxy and child communicate through a Unix socket inside a random `0700` directory under `/tmp`. The socket is `0600`. No TCP listener, public endpoint, tunnel, or additional network permission is created. The directory is removed on shutdown.
+The wrapper supports session new, load, resume and fork, MCP discovery, tool listing and calls, notifications, and cancellation. Header values reach `mcp-remote` through environment expansion rather than literal command arguments.
 
-Supported flows include session creation, load, resume and fork; MCP discovery; tool listing and calls; request ID remapping; session attribution; notifications; and cancellation in both directions. Interactive MCP `input_required` results are rejected explicitly rather than approximated.
+## Packaging
 
-For protocol logging, set `VIBE_ACP_CLOUD_LOG=DEBUG`. `VIBE_ACP_COMMAND` or `--agent-command` overrides the default `vibe-acp` subprocess command.
+The recipe installs exact dependency versions with `npm ci` at build time:
 
-A real Narwhal cloud session is still required after the kit is published. Local checks cannot verify Narwhal's private client implementation or Docker cloud provisioning.
+- `@agentclientprotocol/sdk` 2.16.1
+- `mcp-remote` 0.20.0
+
+It includes a private Node 24 runtime under `/opt/vibe-acp`, so the companion does not depend on or replace the workload's Node installation. The kit command launches that runtime with `wrapper.mjs` and the `vibe-acp` supplied by the required Vibe kit. No npm install or registry access is needed at runtime.
+
+## Vibe limitations
+
+Vibe exposes these client-declared MCP tools through `run_typescript`, not as top-level model tools. With the server named `narwhal`, the tested call pattern is:
+
+```ts
+async function main() {
+  return await tools.mcp_narwhal.narwhal_channel_post({ text: "hello" });
+}
+```
+
+Programmatic calls have Vibe's 60-second budget. Session ID attribution is covered by the local strict-provider checks; `toolCallId` attribution is not yet proven.
+
+Real Narwhal cloud behavior and real-model behavior still require validation after publishing. Local fake-model and strict simulated-provider checks cannot verify Narwhal's private client implementation or Docker cloud provisioning.

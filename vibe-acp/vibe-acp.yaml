@@ -2,7 +2,7 @@
 schemaVersion: "3"
 kind: mixin
 displayName: vibe-acp
-description: Vibe ACP stdio proxy with Narwhal cloud-session tool support
+description: Vibe ACP wrapper with Narwhal cloud-session tool support
 version: "1.0.0"
 dockerfile: vibe-acp.dockerfile
 
@@ -13,4 +13,4 @@ capabilities:
       optional: true
       config:
           agent: vibe
-          command: [/usr/local/bin/vibe_acp_cloud.py]
+          command: [/opt/vibe-acp/bin/node, /opt/vibe-acp/wrapper.mjs, vibe-acp]
