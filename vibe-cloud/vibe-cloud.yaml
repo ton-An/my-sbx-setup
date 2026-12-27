@@ -10,7 +10,6 @@ version: "1.0.0"
 kits:
     - ref: ghcr.io/ton-an/my-sbx-setup/vibe:latest   # version: VIBE_VERSION in the workflow
     - ref: ghcr.io/ton-an/my-sbx-setup/vibe-acp:latest
-    - ref: docker.io/docker/narwhal-moby-agent:latest
     - ref: ghcr.io/ton-an/my-sbx-setup/vibe-config:latest
     - ref: ghcr.io/ton-an/my-sbx-setup/dep-docs:latest
     - ref: ghcr.io/ton-an/my-sbx-setup/github:latest
