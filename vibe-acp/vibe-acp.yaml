@@ -1,0 +1,14 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+kind: mixin
+displayName: vibe-acp
+description: Vibe's native Agent Client Protocol stdio server for chat clients
+
+requires: ["vibe"]
+
+capabilities:
+    - type: com.docker.sandbox/acp@1
+      optional: true
+      config:
+          agent: vibe
+          command: [vibe-acp]
