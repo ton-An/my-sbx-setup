@@ -46,3 +46,8 @@ capabilities:
                     browser_auth_base_url = "https://console.mistral.ai"
                     browser_auth_api_base_url = "https://console.mistral.ai/api"
                     backend = "mistral"
+
+                    [[mcp_servers]]
+                    name = "docker-docs"
+                    transport = "streamable-http"
+                    url = "https://ai-backend-service.docker.com/mcp"
