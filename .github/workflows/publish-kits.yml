@@ -12,7 +12,6 @@ on:
         branches: [main]
         paths:
             - "*/*.yaml"
-            - "moby-vibe/**"
             - ".github/workflows/publish-kits.yml"
     workflow_dispatch:
 
@@ -63,7 +62,6 @@ jobs:
                           --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
                           -t "$image/$kit:latest" -t "$image/$kit:${GITHUB_SHA::7}" "$@"
                   }
-                  python3 moby-vibe/prepare.py docker.io/docker/narwhal-moby-agent:latest > moby-vibe/moby-vibe.yaml
                   kits=$(for d in */; do d=${d%/}; if [ -f "$d/$d.yaml" ]; then echo "$d"; fi; done)
                   sets=$(grep -l '^kind: set' $(for k in $kits; do echo "$k/$k.yaml"; done) | cut -d/ -f1)
                   for k in $kits; do echo "$sets" | grep -qx "$k" || push "$k"; done
