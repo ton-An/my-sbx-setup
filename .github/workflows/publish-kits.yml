@@ -12,6 +12,7 @@ on:
         branches: [main]
         paths:
             - "*/*.yaml"
+            - "vibe-acp/**"
             - ".github/workflows/publish-kits.yml"
     workflow_dispatch:
 

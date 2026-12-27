@@ -11,7 +11,7 @@ with your Kettu account.
 | `sbxenv.yaml` | Local sandboxes. Linked from `~/.sbxenv.yaml` |
 | `cloud.sbxenv.yaml` | Cloud sandboxes. Pass its path. Uses `vibe-cloud` from Docker Hub |
 | `vibe-config/` | Vibe config and Mistral EU/US regional access |
-| `vibe-acp/` | Vibe's native ACP stdio server for chat clients |
+| `vibe-acp/` | Vibe ACP wrapper for Narwhal cloud-session tools; see [its README](vibe-acp/README.md) |
 | `github/` | GitHub injection rules for git push and the API |
 | `kettu/` | Kettu daemon, reached through Kettu's relays |
 | `dep-docs/` | Hosts the sandbox may reach |

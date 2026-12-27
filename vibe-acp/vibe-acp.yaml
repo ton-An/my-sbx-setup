@@ -2,7 +2,9 @@
 schemaVersion: "3"
 kind: mixin
 displayName: vibe-acp
-description: Vibe's native Agent Client Protocol stdio server for chat clients
+description: Vibe ACP wrapper with Narwhal cloud-session tool support
+version: "1.0.0"
+dockerfile: vibe-acp.dockerfile
 
 requires: ["vibe"]
 
@@ -11,4 +13,4 @@ capabilities:
       optional: true
       config:
           agent: vibe
-          command: [vibe-acp]
+          command: [/opt/vibe-acp/bin/node, /opt/vibe-acp/wrapper.mjs, vibe-acp]
