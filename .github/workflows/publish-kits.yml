@@ -13,6 +13,7 @@ on:
         paths:
             - "*/*.yaml"
             - "vibe-acp/**"
+            - "moby-vibe/**"
             - ".github/workflows/publish-kits.yml"
     workflow_dispatch:
 

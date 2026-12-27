@@ -10,6 +10,7 @@ Docker Sandboxes (`sbx`) setup for Mistral Vibe, locally and in Docker's cloud.
 | `cloud.sbxenv.yaml` | Cloud sandboxes. Pass its path. Uses `vibe-cloud` from Docker Hub |
 | `vibe-config/` | Vibe config and Mistral EU/US regional access |
 | `vibe-acp/` | Vibe ACP wrapper for Narwhal cloud-session tools; see [its README](vibe-acp/README.md) |
+| `moby-vibe/` | Moby without its duplicate `agent-context@2`, allowing one shared context file with Vibe |
 | `github/` | GitHub injection rules for git push and the API |
 | `dep-docs/` | Hosts the sandbox may reach |
 | `vibe-cloud/` | Vibe and the shared kits, merged into one kit for the cloud |
