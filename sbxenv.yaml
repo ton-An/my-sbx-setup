@@ -8,7 +8,6 @@ workspace: ${{ env.projectDir }} # the folder sbx env runs from
 kits:
     - ./sbx/vibe-config
     - ./sbx/dep-docs
-    - ./sbx/kettu
     - ghcr.io/ton-an/my-sbx-setup/vibe:latest # Docker's Vibe kit, built by the workflow with VIBE_VERSION
     - ./sbx/vibe-acp
     - docker.io/docker/narwhal-moby-agent:latest
