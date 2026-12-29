@@ -17,6 +17,12 @@ The recipe installs exact dependency versions with `npm ci` at build time:
 
 It includes a private Node 24 runtime under `/opt/vibe-acp`, so the companion does not depend on or replace the workload's Node installation. The kit command launches that runtime with `wrapper.mjs` and `/home/agent/.local/bin/vibe-acp` from the required Vibe kit. The absolute executable path avoids depending on the ACP launcher's `PATH`. No npm install or registry access is needed at runtime.
 
+## Temporary automatic handoff
+
+This branch sets `VIBE_ACP_HANDOFF=1`. When `session/load` fails with `-31011`, the wrapper checks the default Vibe lease directory, validates the session ID, confirms that the recorded PID currently holds that exact kernel lock and is named `vibe-acp`, sends that process one `SIGTERM`, waits up to five seconds for the lease to be released, and retries the load once.
+
+**The original tab disconnects and any active turn there is cancelled.** The wrapper never escalates to `SIGKILL`, does not hand off other methods or errors, and leaves the behavior unchanged when `VIBE_ACP_HANDOFF` is unset. Custom `session_logging.save_dir` locations are not supported by this temporary handoff. Missing sessions (`-32602`) are not replaced automatically; stale Narwhal identities still need to be recreated.
+
 ## Temporary startup diagnostics
 
 This diagnostic branch sets `VIBE_ACP_DEBUG_LOG` to `/home/agent/.vibe/logs/acp-wrapper-debug.jsonl`. The wrapper appends JSON lines containing timestamps, wrapper and child PIDs, `PATH`, ACP methods and session IDs, MCP declaration counts and types, exit details, and allowlisted error metadata (`errorName`, `errorCode`, `errorSessionId`, `harnessCode`, and `holderPid`).
