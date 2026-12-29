@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import { Readable, Writable } from "node:stream";
 import * as acp from "@agentclientprotocol/sdk/unstable";
 import { McpOverAcpHttpBridge } from "@agentclientprotocol/sdk/experimental/mcp-http";
@@ -11,6 +12,7 @@ const [command, ...commandArgs] = process.argv.slice(2);
 if (!command) throw new Error("usage: wrapper.mjs <agent-command> [args...]");
 const mcpRemotePath = createRequire(import.meta.url).resolve("mcp-remote/dist/proxy.js");
 const debugLogPath = process.env.VIBE_ACP_DEBUG_LOG;
+const handoffEnabled = process.env.VIBE_ACP_HANDOFF === "1";
 let childPid;
 
 function stringValue(value) {
@@ -45,6 +47,67 @@ function errorFields(error) {
     harnessCode: stringValue(data.harnessCode),
     holderPid: numberValue(data.process_id) ?? numberValue(data.processId),
   };
+}
+
+function lockHolders(inode) {
+  const holders = new Set();
+  for (const line of readFileSync("/proc/locks", "utf8").split("\n")) {
+    const fields = line.trim().split(/\s+/);
+    if (fields.length < 6 || fields[1] !== "FLOCK") continue;
+    if (fields[5].split(":").pop() !== String(inode)) continue;
+    const pid = Number(fields[4]);
+    if (Number.isInteger(pid) && pid > 0) holders.add(pid);
+  }
+  return holders;
+}
+
+function verifiedHolder(sessionId) {
+  if (typeof sessionId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(sessionId)) return null;
+  const home = process.env.VIBE_HOME || join(homedir(), ".vibe");
+  const path = join(home, "logs", "session", "active", `${sessionId}.lock`);
+  const diagnostic = JSON.parse(readFileSync(`${path}.json`, "utf8"));
+  if (diagnostic.session_id !== sessionId) return null;
+  const pid = diagnostic.process_id;
+  if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid || pid === childPid) return null;
+  const inode = statSync(path).ino;
+  if (!lockHolders(inode).has(pid)) return null;
+  if (readFileSync(`/proc/${pid}/comm`, "utf8").trim() !== "vibe-acp") return null;
+  return { pid, path, inode };
+}
+
+async function waitForRelease(holder) {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    try {
+      if (statSync(holder.path).ino !== holder.inode) return true;
+    } catch (error) {
+      if (error?.code === "ENOENT") return true;
+      return false;
+    }
+    try {
+      if (lockHolders(holder.inode).size === 0) return true;
+    } catch {
+      return false;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return false;
+}
+
+async function handoff(sessionId) {
+  if (!handoffEnabled) return false;
+  try {
+    const holder = verifiedHolder(sessionId);
+    if (!holder) return false;
+    debug("handoff_start", { sessionId, holderPid: holder.pid });
+    process.kill(holder.pid, "SIGTERM");
+    const released = await waitForRelease(holder);
+    debug("handoff_wait", { sessionId, holderPid: holder.pid, released });
+    return released;
+  } catch (error) {
+    debug("handoff_error", { sessionId: stringValue(sessionId), ...errorFields(error) });
+    return false;
+  }
 }
 
 function requestFields(method, params) {
@@ -129,10 +192,19 @@ async function openSession(method, params, client, signal) {
       adaptedServerCount: adapted.length,
       backendServerTypes: backendServers.map((server) => stringValue(server?.type) ?? "unknown"),
     });
-    const response = await innerConnection.agent.request(method, {
+    const request = () => innerConnection.agent.request(method, {
       ...params,
       mcpServers: backendServers,
     }, { signal });
+    let response;
+    try {
+      response = await request();
+    } catch (error) {
+      const duplicateLoad = method === acp.methods.agent.session.load && error?.code === -31011;
+      if (!duplicateLoad || !(await handoff(params.sessionId))) throw error;
+      debug("handoff_retry", { method, sessionId: stringValue(params?.sessionId) });
+      response = await request();
+    }
     if (response === null) return response;
     const sessionId = response.sessionId ?? params.sessionId;
     const connection = bridge.connection(client);
