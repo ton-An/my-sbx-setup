@@ -1,6 +1,6 @@
 # Vibe ACP cloud bridge
 
-`wrapper.mjs` lets Narwhal cloud sessions use an unmodified `vibe-acp`. It is a 120-line Node wrapper around the official TypeScript MCP-over-ACP HTTP bridge and `mcp-remote`; it replaces the earlier Python proxy.
+`wrapper.mjs` lets Narwhal cloud sessions use an unmodified `vibe-acp`. It is a small Node wrapper around the official TypeScript MCP-over-ACP HTTP bridge and `mcp-remote`; it replaces the earlier Python proxy.
 
 Narwhal launches the wrapper instead of `vibe-acp`. The wrapper starts Vibe and forwards ordinary ACP traffic. Its initialize response adds `mcpCapabilities.acp: true` and `mcpCapabilities.http: true`.
 
@@ -15,7 +15,13 @@ The recipe installs exact dependency versions with `npm ci` at build time:
 - `@agentclientprotocol/sdk` 2.16.1
 - `mcp-remote` 0.20.0
 
-It includes a private Node 24 runtime under `/opt/vibe-acp`, so the companion does not depend on or replace the workload's Node installation. The kit command launches that runtime with `wrapper.mjs` and the `vibe-acp` supplied by the required Vibe kit. No npm install or registry access is needed at runtime.
+It includes a private Node 24 runtime under `/opt/vibe-acp`, so the companion does not depend on or replace the workload's Node installation. The kit command launches that runtime with `wrapper.mjs` and `/home/agent/.local/bin/vibe-acp` from the required Vibe kit. The absolute executable path avoids depending on the ACP launcher's `PATH`. No npm install or registry access is needed at runtime.
+
+## Temporary startup diagnostics
+
+This diagnostic branch sets `VIBE_ACP_DEBUG_LOG` to `/home/agent/.vibe/logs/acp-wrapper-debug.jsonl`. The wrapper appends JSON lines containing timestamps, wrapper and child PIDs, `PATH`, ACP methods and session IDs, MCP declaration counts and types, exit details, and allowlisted error metadata (`errorName`, `errorCode`, `errorSessionId`, `harnessCode`, and `holderPid`).
+
+It does not log prompts, message contents, MCP URLs or headers, credentials, error messages, or the full environment. Logging is inactive when `VIBE_ACP_DEBUG_LOG` is unset. Remove the kit's debug environment entry and the diagnostic instrumentation after capturing the Narwhal failure; this branch is not the final cleanup.
 
 ## Vibe limitations
 

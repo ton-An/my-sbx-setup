@@ -13,4 +13,6 @@ capabilities:
       optional: true
       config:
           agent: vibe
-          command: [/opt/vibe-acp/bin/node, /opt/vibe-acp/wrapper.mjs, vibe-acp]
+          command: [/opt/vibe-acp/bin/node, /opt/vibe-acp/wrapper.mjs, /home/agent/.local/bin/vibe-acp]
+          env:
+            VIBE_ACP_DEBUG_LOG: /home/agent/.vibe/logs/acp-wrapper-debug.jsonl
