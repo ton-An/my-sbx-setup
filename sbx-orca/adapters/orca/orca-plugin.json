@@ -4,8 +4,8 @@
   "execution": "trusted-worker",
   "id": "sbx-orca",
   "name": "SBX Orca",
-  "version": "0.1.0",
-  "description": "Create, start, stop and delete Docker Cloud Sandboxes from Orca. Each sandbox joins your Tailscale tailnet with an ephemeral key and runs a headless Orca server, so Orca Mobile can drive the agents from your phone.",
+  "version": "0.2.0",
+  "description": "Create, start, stop and delete Docker Cloud Sandboxes from Orca. Docker login happens in your browser via a device code (no stored passwords); each sandbox joins Tailscale through a one-time login link shown in the panel.",
   "engines": {
     "orca": ">=1.4.246"
   },
@@ -23,44 +23,16 @@
     ],
     "settings": [
       {
-        "key": "dockerUsername",
-        "title": "Docker Hub username",
-        "description": "Or set the DOCKER_USERNAME environment variable.",
-        "type": "string",
-        "default": ""
-      },
-      {
-        "key": "dockerPat",
-        "title": "Docker Hub personal access token",
-        "description": "Needs Cloud Sandboxes access. Or set the DOCKER_PAT environment variable.",
-        "type": "string",
-        "default": ""
-      },
-      {
-        "key": "tailscaleClientId",
-        "title": "Tailscale OAuth client ID",
-        "description": "OAuth client with the auth_keys scope, locked to tag:sandbox. Or set TAILSCALE_OAUTH_CLIENT_ID.",
-        "type": "string",
-        "default": ""
-      },
-      {
-        "key": "tailscaleClientSecret",
-        "title": "Tailscale OAuth client secret",
-        "description": "Or set the TAILSCALE_OAUTH_CLIENT_SECRET environment variable.",
-        "type": "string",
-        "default": ""
-      },
-      {
         "key": "tailnet",
         "title": "Tailnet",
-        "description": "For example tail0000.ts.net, or - for the default tailnet. Or set TAILNET.",
+        "description": "For example tail0000.ts.net, or - for the default tailnet. Not a secret; or set TAILNET.",
         "type": "string",
         "default": "-"
       },
       {
         "key": "kitRefs",
         "title": "Kit references",
-        "description": "One per line, base workload first, then orca-server, tailscale and your own workflow kits. Or set SBX_KIT_REFS (comma-separated).",
+        "description": "One per line, base workload first, then orca-server, tailscale and your own workflow kits. Not a secret; or set SBX_KIT_REFS (comma-separated).",
         "type": "string",
         "multiline": true,
         "default": "docker.io/docker/sbx-kit-shell:1.0.0"
@@ -68,7 +40,7 @@
       {
         "key": "ttlSeconds",
         "title": "Sandbox TTL in seconds",
-        "description": "Cloud sandboxes start with a 1 hour deadline; this sets a longer one at creation. Or set SBX_TTL_SECONDS.",
+        "description": "Cloud sandboxes start with a 1 hour deadline; this sets a longer one at creation. Not a secret; or set SBX_TTL_SECONDS.",
         "type": "string",
         "default": "21600"
       }

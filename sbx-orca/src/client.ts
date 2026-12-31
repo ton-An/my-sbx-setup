@@ -1,6 +1,11 @@
 import { Client, Size } from "@docker/sandbox-sdk";
-import type { CreateOptions, KitComposition, Sandbox, SandboxSpec } from "@docker/sandbox-sdk";
-import type { SbxConfig } from "./config.js";
+import type {
+  CreateOptions,
+  KitComposition,
+  Sandbox,
+  SandboxSpec,
+  TokenSource,
+} from "@docker/sandbox-sdk";
 import type { KitRef } from "./kits.js";
 
 export type SbxSize = "micro" | "small" | "medium";
@@ -16,8 +21,8 @@ export interface CreateSbxSandboxInput {
 export class SbxClient {
   private readonly client: Client;
 
-  constructor(config: SbxConfig) {
-    this.client = Client.cloud({ username: config.dockerUsername, pat: config.dockerPat });
+  constructor(tokenSource: TokenSource) {
+    this.client = Client.cloud({ tokenSource });
   }
 
   features() {

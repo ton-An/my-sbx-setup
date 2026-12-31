@@ -1,15 +1,16 @@
 # sbx-orca
 
 Docker Cloud Sandboxes controlled from Orca. Agent-agnostic, adapter-agnostic.
-No SSH, no `sbx` CLI on the control path, no manager host, no custom webpage.
+No SSH, no `sbx` CLI on the control path, no manager host, no custom webpage,
+**no stored credentials**.
 
 ## What's here
 
 | Path | What it is |
 |---|---|
-| `adapters/orca/` | The Orca plugin: panel + worker. **Start here** — its README has install steps and the verification checklist |
-| `src/` | `sandbox-core`: SDK client wrapper (`@docker/sandbox-sdk`), config, Tailscale key minting, kit refs, state |
-| `kits/` | v3 kits: `tailscale` (v2), `orca-server`, `base-set` |
+| `adapters/orca/` | The Orca plugin: panel + worker. **Start here** — its README has install steps, the auth model and the verification checklist |
+| `src/` | `sandbox-core`: SDK client wrapper (`@docker/sandbox-sdk`, token-source auth), config, kit refs, state |
+| `kits/` | v3 kits: `tailscale` (v3, login-link join), `orca-server`, `base-set` |
 
 ## Develop
 
@@ -23,7 +24,8 @@ Plugin: `cd adapters/orca && orca plugin dev load .` — then follow `adapters/o
 ## Notes
 
 - Control plane: Docker cloud API only. Data plane: Tailscale in userspace mode (the cloud rejects privileged/TUN), inbound via `tailscale serve` TCP forward to `orcad` on loopback :6768.
-- Auto-join uses a single-use, ephemeral, `tag:sandbox`-scoped key passed as a launch env var — the one accepted exception to "no real secrets in sandboxes". sbx secret injection is header-only and Tailscale sends the key in the registration request body, so a secret-store key can never arrive.
+- **No stored credentials, anywhere.** Docker login is a browser device-code flow (the same Auth0 flow `docker login` uses: `login.docker.com`, public client ID from docker/cli). The token lives only in worker memory — never in settings, files, or env; restarting the worker means logging in again.
+- Tailscale needs no laptop credential either: each sandbox prints a one-time login URL, shown in the panel as a magic link. One browser approval per sandbox; nodes join as your user (not tagged), so scope tailnet ACLs accordingly. Zero-touch key minting was removed: it requires a stored OAuth secret, which conflicts with the no-stored-credentials rule.
 - Phone: Orca Mobile for agent work (pairing over the tailnet or Orca Relay), Docker's Sandboxes web console for resume/stop. No creation from the phone (accepted limitation for now).
 - Pairing is manual in v1; API-driven pairing automation is planned.
 - `kits/orca-server` runtime egress hosts are provisional until confirmed from policy logs.

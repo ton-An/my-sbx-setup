@@ -15,6 +15,12 @@ import {
 } from "orca";
 import type { SbxSandbox } from "./protocol";
 
+interface LoginLink {
+  url: string;
+  code?: string;
+  sandboxId?: string;
+}
+
 const sandboxes = atom<readonly SbxSandbox[]>("sandboxes", [], { persist: "storage" });
 const runningCount = derived(
   () => read(sandboxes).filter((sandbox) => sandbox.status === "running").length,
@@ -22,18 +28,32 @@ const runningCount = derived(
 const draft = atom("");
 const busy = atom(false);
 const error = atom<string | null>(null);
+const loggedIn = atom(false);
+const dockerLogin = atom<LoginLink | null>(null);
+const tailscaleLogin = atom<LoginLink | null>(null);
 
 function message(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-async function refresh(): Promise<void> {
+function openExternal(url: string): void {
+  const guest = (globalThis as { orca?: { shell?: { openExternal?: (target: string) => void } } }).orca;
+  if (guest?.shell?.openExternal) {
+    guest.shell.openExternal(url);
+  } else {
+    set(error, `Open this URL in your browser: ${url}`);
+  }
+}
+
+async function run(request: "sbx.login" | "sbx.refresh" | "sbx.create" | "sbx.start" | "sbx.stop" | "sbx.remove", input: unknown): Promise<boolean> {
   set(busy, true);
   set(error, null);
   try {
-    await plugin.request("sbx.refresh", {});
+    await plugin.request(request, input);
+    return true;
   } catch (cause) {
     set(error, message(cause));
+    return false;
   } finally {
     set(busy, false);
   }
@@ -44,49 +64,73 @@ async function create(): Promise<void> {
   if (!name) {
     return;
   }
-  set(busy, true);
-  set(error, null);
-  try {
-    await plugin.request("sbx.create", { name });
+  if (await run("sbx.create", { name })) {
     set(draft, "");
-  } catch (cause) {
-    set(error, message(cause));
-  } finally {
-    set(busy, false);
-  }
-}
-
-async function act(id: string, request: "sbx.start" | "sbx.stop" | "sbx.remove"): Promise<void> {
-  set(busy, true);
-  set(error, null);
-  try {
-    await plugin.request(request, { id });
-  } catch (cause) {
-    set(error, message(cause));
-  } finally {
-    set(busy, false);
   }
 }
 
 export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(
     plugin.on("sbx.updated", ({ sandboxes: list }) => set(sandboxes, list)),
+    plugin.on("sbx.dockerLogin", ({ url, code }) => {
+      set(dockerLogin, { url, code });
+      set(loggedIn, false);
+    }),
+    plugin.on("sbx.dockerLoggedIn", () => {
+      set(loggedIn, true);
+      set(dockerLogin, null);
+      void run("sbx.refresh", {});
+    }),
+    plugin.on("sbx.dockerLoginRequired", ({ reason }) => {
+      set(loggedIn, false);
+      if (reason) {
+        set(error, reason);
+      }
+    }),
+    plugin.on("sbx.tailscaleLogin", ({ url, sandboxId }) => set(tailscaleLogin, { url, sandboxId })),
   );
-  void refresh();
+  void run("sbx.refresh", {});
 }
 
 export default function Panel() {
+  const login = read(dockerLogin);
+  const tsLogin = read(tailscaleLogin);
   return (
     <Stack gap="md">
       <Row justify="between">
         <Heading>SBX Orca</Heading>
         <Row gap="xs">
           <Badge tone="accent">{read(runningCount)} running</Badge>
-          <Button variant="ghost" icon="refresh" onPress={() => void refresh()} disabled={read(busy)}>
+          <Button variant="ghost" icon="refresh" onPress={() => void run("sbx.refresh", {})} disabled={read(busy)}>
             Refresh
           </Button>
         </Row>
       </Row>
+      {!read(loggedIn) ? (
+        <Stack gap="xs">
+          <Button icon="play" onPress={() => void run("sbx.login", {})} disabled={read(busy)}>
+            Log in to Docker
+          </Button>
+          {login ? (
+            <Stack gap="xs">
+              <Text>Code: {login.code}</Text>
+              <Button variant="ghost" icon="open-external" onPress={() => openExternal(login.url)}>
+                Open Docker login page
+              </Button>
+              <Text>{login.url}</Text>
+            </Stack>
+          ) : null}
+        </Stack>
+      ) : null}
+      {tsLogin ? (
+        <Stack gap="xs">
+          <Badge tone="warning">Tailscale login needed</Badge>
+          <Button variant="ghost" icon="open-external" onPress={() => openExternal(tsLogin.url)}>
+            Approve Tailscale login
+          </Button>
+          <Text>One-time browser approval for this sandbox. No credentials are stored.</Text>
+        </Stack>
+      ) : null}
       {read(error) ? <Text tone="error">{read(error)}</Text> : null}
       <Row gap="xs">
         <Input
@@ -102,7 +146,7 @@ export default function Panel() {
         </Button>
       </Row>
       {read(sandboxes).length === 0 ? (
-        <Text>No sandboxes yet. Create one above; it joins your tailnet with an ephemeral key.</Text>
+        <Text>No sandboxes yet. Log in to Docker, then create one above.</Text>
       ) : null}
       {read(sandboxes).map((sandbox) => (
         <Row key={sandbox.id} justify="between">
@@ -112,15 +156,15 @@ export default function Panel() {
           </Stack>
           <Row gap="xs">
             {sandbox.status === "running" ? (
-              <Button variant="ghost" icon="stop" onPress={() => void act(sandbox.id, "sbx.stop")} disabled={read(busy)}>
+              <Button variant="ghost" icon="stop" onPress={() => void run("sbx.stop", { id: sandbox.id })} disabled={read(busy)}>
                 Stop
               </Button>
             ) : (
-              <Button variant="ghost" icon="play" onPress={() => void act(sandbox.id, "sbx.start")} disabled={read(busy)}>
+              <Button variant="ghost" icon="play" onPress={() => void run("sbx.start", { id: sandbox.id })} disabled={read(busy)}>
                 Start
               </Button>
             )}
-            <Button variant="ghost" icon="delete" onPress={() => void act(sandbox.id, "sbx.remove")} disabled={read(busy)}>
+            <Button variant="ghost" icon="delete" onPress={() => void run("sbx.remove", { id: sandbox.id })} disabled={read(busy)}>
               Delete
             </Button>
           </Row>

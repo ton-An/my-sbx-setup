@@ -3,8 +3,8 @@
 schemaVersion: "3"
 kind: mixin
 displayName: tailscale
-description: Tailscale userspace node, ephemeral auth key from launch env, TCP serve for Orca
-version: "2.0.0"
+description: Tailscale userspace node with one-time browser login link, TCP serve for Orca
+version: "3.0.0"
 
 args:
   port:
@@ -75,21 +75,16 @@ capabilities:
                             sleep 1
                         done
                         [ "$ready" = 1 ] || { echo "tailscaled did not answer at $socket"; exit 1; }
-                        if [ -z "${TAILSCALE_AUTH_KEY:-}" ]; then
-                            echo "TAILSCALE_AUTH_KEY is not set; pass an ephemeral key as a launch environment variable"
-                            exit 1
-                        fi
                         name=$(printf '%s' "${SANDBOX_NAME:-}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '-' | sed 's/^-*//' | cut -c1-20 | sed 's/-*$//')
+                        echo "One-time login URL appears below; approve it in a browser to join the tailnet."
                         tailscale --socket="$socket" up \
-                            --authkey="$TAILSCALE_AUTH_KEY" \
                             --hostname="${name:-sandbox}" \
                             --accept-dns=false \
                             --netfilter-mode=off
-                        unset TAILSCALE_AUTH_KEY
                         tailscale --socket="$socket" serve --bg --yes \
                             --tcp="${ORCA_SERVE_PORT:-6768}" "tcp://127.0.0.1:${ORCA_SERVE_PORT:-6768}"
                         tailscale --socket="$socket" status || true
                 user: "0"
-                env: [TAILSCALE_AUTH_KEY, SANDBOX_NAME, ORCA_SERVE_PORT]
+                env: [SANDBOX_NAME, ORCA_SERVE_PORT]
                 background: true
-                description: Join tailnet with ephemeral key and publish the Orca port
+                description: Print a one-time login URL, join the tailnet interactively and publish the Orca port

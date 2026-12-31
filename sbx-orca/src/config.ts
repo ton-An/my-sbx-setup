@@ -1,19 +1,7 @@
 export interface SbxConfig {
-  dockerUsername: string;
-  dockerPat: string;
-  tailscaleClientId: string;
-  tailscaleClientSecret: string;
   tailnet: string;
   kitRefs: string[];
   ttlSeconds: number;
-}
-
-function required(env: NodeJS.ProcessEnv, name: string): string {
-  const value = env[name];
-  if (!value) {
-    throw new Error(`missing required environment variable ${name}; see .env.example`);
-  }
-  return value;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): SbxConfig {
@@ -28,15 +16,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): SbxConfig {
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
   if (kitRefs.length === 0) {
-    throw new Error("missing required environment variable SBX_KIT_REFS (comma-separated, base workload first); see .env.example");
+    throw new Error("missing required environment variable SBX_KIT_REFS (comma-separated, base workload first)");
   }
 
   return {
-    dockerUsername: required(env, "DOCKER_USERNAME"),
-    dockerPat: required(env, "DOCKER_PAT"),
-    tailscaleClientId: required(env, "TAILSCALE_OAUTH_CLIENT_ID"),
-    tailscaleClientSecret: required(env, "TAILSCALE_OAUTH_CLIENT_SECRET"),
-    tailnet: required(env, "TAILNET"),
+    tailnet: env.TAILNET ?? "-",
     kitRefs,
     ttlSeconds,
   };
