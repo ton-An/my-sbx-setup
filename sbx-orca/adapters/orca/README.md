@@ -1,23 +1,22 @@
-# SBX Orca — Orca plugin (v2)
+# SBX Orca — Orca plugin (v2.1)
 
 The Orca adapter: a `trusted-worker` plugin with a components panel, following
 Orca's `hello-worker-panel` example pattern. No build step, no npm dependencies
 inside the plugin, and **no stored credentials anywhere**.
 
-## Authentication: magic links, not saved passwords
+## Authentication: no saved passwords, no borrowed client IDs
 
-- **Docker:** the panel's "Log in to Docker" button starts the same Auth0
-  device-code flow `docker login` uses (`login.docker.com`, the public Docker
-  CLI client ID, audience `https://hub.docker.com` — constants taken from
-  docker/cli's source). The panel shows the verification URL and user code;
-  you approve in your browser. The resulting token lives **only in worker
-  memory** — never in settings, files, or environment variables. Restarting
-  the worker means logging in again.
+- **Docker (interim):** paste a short-lived access token into the panel. It is
+  held **only in worker memory** — never in settings, files, or environment
+  variables. Restarting the worker means providing it again.
+- An earlier iteration hardcoded Docker CLI's own OAuth client ID for a
+  device-code flow. That was removed: the client identity belongs to Docker,
+  not to this plugin, and hardcoding a third party's OAuth client is wrong.
+  The final Docker auth model is being decided — see "Known limitations".
 - **Tailscale:** no laptop credential at all. Each sandbox prints a one-time
   login URL on boot; the worker reads it via API exec and the panel shows it
   as an "Approve Tailscale login" magic link. One browser approval per
-  sandbox; the node joins as **your user** (not a tagged ephemeral node), so
-  scope tailnet ACLs accordingly.
+  sandbox; the node joins as **your user**, so scope tailnet ACLs accordingly.
 - Only non-secret config (tailnet name, kit refs, TTL) lives in plugin
   settings, with environment-variable fallbacks.
 
@@ -26,8 +25,8 @@ inside the plugin, and **no stored credentials anywhere**.
 | Path | What it is |
 |---|---|
 | `orca-plugin.json` | Manifest v2: panel, non-secret settings, `storage:own` + `settings:own` |
-| `worker/main.ts` | Self-contained TypeScript worker: device-code login, in-memory token, Docker REST, Tailscale login-link relay, `sbx.*` handlers |
-| `src/panel.tsx` | Components panel: login buttons, magic links, sandbox list, create form |
+| `worker/main.ts` | Self-contained TypeScript worker: config, in-memory token, Docker REST, Tailscale login-link relay, `sbx.*` handlers |
+| `src/panel.tsx` | Components panel: token entry, magic links, sandbox list, create form |
 | `src/protocol.ts` | Typed panel ↔ worker contract (requests and events) |
 
 ## State management
@@ -37,8 +36,7 @@ cannot load). The sandbox list is a persistent atom
 (`atom("sandboxes", [], { persist: "storage" })`) backed by `orca.storage`;
 the worker writes it and posts `sbx.updated` after every mutation; the panel
 subscribes with `plugin.on`. Computed state uses `derived` (running-count
-badge). Login links arrive as panel events (`sbx.dockerLogin`,
-`sbx.tailscaleLogin`).
+badge). Login links arrive as panel events (`sbx.tailscaleLogin`).
 
 ## Install and develop
 
@@ -54,16 +52,15 @@ the SBX Orca panel.
 
 ## Manual verification checklist
 
-1. **Docker login:** press "Log in to Docker", open the shown URL, approve
-   with your Docker account. The panel switches to logged-in. No password is
-   typed into Orca and nothing is saved.
+1. **Docker token:** obtain a short-lived token from Docker and paste it into
+   the panel. It is used from memory only and never saved. (A browser-based
+   login flow is being decided; see "Known limitations".)
 2. **List:** the panel shows your existing cloud sandboxes.
 3. **Create:** enter a name and press Create. Creation is asynchronous;
    refresh after ~30 seconds.
 4. **Tailscale magic link:** the panel shows "Approve Tailscale login".
    Click it, approve in the browser, and the node appears in the Tailscale
-   admin console as your user. This replaces the old auth-key flow, which
-   cannot work without storing a credential.
+   admin console as your user.
 5. **Inside the sandbox** (Docker console terminal, or `sbx --cloud exec` for
    debugging only): `tailscale status`, `tailscale serve status` (tcp 6768),
    `orca --version`, `tail /tmp/orca-server.log`, loopback listener on 6768.
@@ -77,15 +74,18 @@ the SBX Orca panel.
 9. **Egress:** watch the sandbox policy logs for denied hosts and extend
    `../../kits/orca-server` (Orca auth/relay) and agent kits (provider APIs).
 
-## Known v2 limitations
+## Known limitations
 
-- The Docker device-flow constants (tenant, public client ID, audience) come
-  from docker/cli's public OAuth client. If the resulting token is not
-  accepted directly by `public-api.docker.com`, the `/v0/identity/exchange`
-  step must be added — it belongs in the `api` helper in `worker/main.ts`.
+- **Docker auth is interim** (memory-only token entry). Proper options:
+  delegate to the official `sbx login` browser flow (the official tool owns
+  the session), or register a dedicated OAuth client for sbx-orca with Docker
+  and use authorization code + PKCE. No third-party client IDs are hardcoded.
+- The Docker REST request/response shapes live in the `api` helper in
+  `worker/main.ts`; confirm them against the OpenAPI spec on first run.
 - The exec request/response shape used to read the Tailscale login URL is
   isolated in `execInSandbox`; confirm it against the OpenAPI spec on first
-  run.
+  run. If the cloud API rejects the provided token directly, an identity
+  exchange step may be needed in the `api` helper.
 - Create is asynchronous: the panel shows the sandbox after a refresh.
 - Pairing is manual in v1 (step 6); API-driven pairing automation is planned.
 - The worker is one self-contained `.ts` module; relative imports between

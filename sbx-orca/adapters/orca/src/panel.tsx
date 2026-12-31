@@ -17,7 +17,6 @@ import type { SbxSandbox } from "./protocol";
 
 interface LoginLink {
   url: string;
-  code?: string;
   sandboxId?: string;
 }
 
@@ -26,10 +25,10 @@ const runningCount = derived(
   () => read(sandboxes).filter((sandbox) => sandbox.status === "running").length,
 );
 const draft = atom("");
+const tokenDraft = atom("");
 const busy = atom(false);
 const error = atom<string | null>(null);
 const loggedIn = atom(false);
-const dockerLogin = atom<LoginLink | null>(null);
 const tailscaleLogin = atom<LoginLink | null>(null);
 
 function message(cause: unknown): string {
@@ -45,7 +44,10 @@ function openExternal(url: string): void {
   }
 }
 
-async function run(request: "sbx.login" | "sbx.refresh" | "sbx.create" | "sbx.start" | "sbx.stop" | "sbx.remove", input: unknown): Promise<boolean> {
+async function run(
+  request: "sbx.token" | "sbx.refresh" | "sbx.create" | "sbx.start" | "sbx.stop" | "sbx.remove",
+  input: unknown,
+): Promise<boolean> {
   set(busy, true);
   set(error, null);
   try {
@@ -69,16 +71,22 @@ async function create(): Promise<void> {
   }
 }
 
+async function useToken(): Promise<void> {
+  const token = read(tokenDraft).trim();
+  if (!token) {
+    return;
+  }
+  if (await run("sbx.token", { token })) {
+    set(tokenDraft, "");
+    await run("sbx.refresh", {});
+  }
+}
+
 export function setup(ctx: PanelContext): void {
   ctx.subscriptions.push(
     plugin.on("sbx.updated", ({ sandboxes: list }) => set(sandboxes, list)),
-    plugin.on("sbx.dockerLogin", ({ url, code }) => {
-      set(dockerLogin, { url, code });
-      set(loggedIn, false);
-    }),
     plugin.on("sbx.dockerLoggedIn", () => {
       set(loggedIn, true);
-      set(dockerLogin, null);
       void run("sbx.refresh", {});
     }),
     plugin.on("sbx.dockerLoginRequired", ({ reason }) => {
@@ -93,7 +101,6 @@ export function setup(ctx: PanelContext): void {
 }
 
 export default function Panel() {
-  const login = read(dockerLogin);
   const tsLogin = read(tailscaleLogin);
   return (
     <Stack gap="md">
@@ -108,18 +115,20 @@ export default function Panel() {
       </Row>
       {!read(loggedIn) ? (
         <Stack gap="xs">
-          <Button icon="play" onPress={() => void run("sbx.login", {})} disabled={read(busy)}>
-            Log in to Docker
-          </Button>
-          {login ? (
-            <Stack gap="xs">
-              <Text>Code: {login.code}</Text>
-              <Button variant="ghost" icon="open-external" onPress={() => openExternal(login.url)}>
-                Open Docker login page
-              </Button>
-              <Text>{login.url}</Text>
-            </Stack>
-          ) : null}
+          <Text>Docker access token (memory only, never saved):</Text>
+          <Row gap="xs">
+            <Input
+              label="Docker access token"
+              labelHidden
+              placeholder="Token"
+              value={read(tokenDraft)}
+              onChange={(value) => set(tokenDraft, value)}
+              onSubmit={() => void useToken()}
+            />
+            <Button icon="check" onPress={() => void useToken()} disabled={read(busy) || !read(tokenDraft).trim()}>
+              Use token
+            </Button>
+          </Row>
         </Stack>
       ) : null}
       {tsLogin ? (
@@ -146,7 +155,7 @@ export default function Panel() {
         </Button>
       </Row>
       {read(sandboxes).length === 0 ? (
-        <Text>No sandboxes yet. Log in to Docker, then create one above.</Text>
+        <Text>No sandboxes yet. Provide a Docker token, then create one above.</Text>
       ) : null}
       {read(sandboxes).map((sandbox) => (
         <Row key={sandbox.id} justify="between">

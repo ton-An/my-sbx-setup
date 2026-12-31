@@ -7,23 +7,6 @@ interface Config {
   ttlSeconds: number;
 }
 
-interface DeviceCode {
-  device_code: string;
-  user_code: string;
-  verification_uri_complete: string;
-  expires_in: number;
-  interval: number;
-}
-
-interface TokenResponse {
-  access_token?: string;
-  error?: string;
-  error_description?: string;
-}
-
-const TENANT = "https://login.docker.com";
-const CLIENT_ID = "L4v0dmlNBpYUjGGab0C2JtgTgXr1Qz4d";
-const AUDIENCE = "https://hub.docker.com";
 const API = "https://public-api.docker.com";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -52,45 +35,10 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     return cfg;
   };
 
-  const pollForToken = async (state: DeviceCode): Promise<void> => {
-    const deadline = Date.now() + state.expires_in * 1000;
-    const interval = Math.max(state.interval, 1) * 1000;
-    while (Date.now() < deadline) {
-      await sleep(interval);
-      const response = await fetch(`${TENANT}/oauth/token`, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-          client_id: CLIENT_ID,
-          device_code: state.device_code,
-        }),
-      });
-      const body = (await response.json()) as TokenResponse;
-      if (body.access_token) {
-        accessToken = body.access_token;
-        orca.panels.post("sbx.dockerLoggedIn", {});
-        return;
-      }
-      if (body.error === "authorization_pending") {
-        continue;
-      }
-      if (body.error === "slow_down") {
-        await sleep(interval);
-        continue;
-      }
-      orca.panels.post("sbx.dockerLoginRequired", {
-        reason: body.error_description ?? body.error ?? `HTTP ${response.status}`,
-      });
-      return;
-    }
-    orca.panels.post("sbx.dockerLoginRequired", { reason: "Device code expired" });
-  };
-
   const api = async (method: string, path: string, body?: unknown): Promise<any> => {
     if (!accessToken) {
-      orca.panels.post("sbx.dockerLoginRequired", { reason: "Not logged in" });
-      throw new Error("Log in to Docker first (button in the panel)");
+      orca.panels.post("sbx.dockerLoginRequired", { reason: "No token set" });
+      throw new Error("No Docker token: provide one in the panel (memory only, never saved)");
     }
     const response = await fetch(`${API}${path}`, {
       method,
@@ -103,7 +51,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     if (response.status === 401) {
       accessToken = undefined;
       orca.panels.post("sbx.dockerLoginRequired", { reason: "Session expired" });
-      throw new Error("Docker session expired: log in again");
+      throw new Error("Docker session expired: provide a new token");
     }
     if (!response.ok) {
       throw new Error(`Docker API ${method} ${path} failed: HTTP ${response.status} ${await response.text()}`);
@@ -144,22 +92,13 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     }
   };
 
-  orca.panels.handle("sbx.login", async () => {
-    const response = await fetch(`${TENANT}/oauth/device/code`, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: CLIENT_ID,
-        audience: AUDIENCE,
-        scope: "openid offline_access",
-      }),
-    });
-    if (!response.ok) {
-      throw new Error(`Docker device login failed to start: HTTP ${response.status}`);
+  orca.panels.handle("sbx.token", async ({ token }) => {
+    const value = String(token ?? "").trim();
+    if (!value) {
+      throw new Error("Empty token");
     }
-    const state = (await response.json()) as DeviceCode;
-    orca.panels.post("sbx.dockerLogin", { url: state.verification_uri_complete, code: state.user_code });
-    void pollForToken(state);
+    accessToken = value;
+    orca.panels.post("sbx.dockerLoggedIn", {});
     return { ok: true };
   });
 
