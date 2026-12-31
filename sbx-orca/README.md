@@ -9,24 +9,51 @@ in the repo, settings, or plaintext files.
 
 | Path | What it is |
 |---|---|
-| `adapters/orca/` | The Orca plugin: panel + worker. **Start here** — setup, auth model and verification checklist |
-| `src/` | `sandbox-core`: SDK client wrapper (`@docker/sandbox-sdk`, token-source auth), config, kit refs, names |
+| `src/` | Shared core: SDK client and operations, PAT token source, Tailscale setup, kit refs and names |
+| `adapters/orca/` | Thin Orca adapter: panel, secret/storage integration and worker handlers |
+| `adapters/orca/dist/` | Committed runnable worker/panel bundles and third-party notices; generated, do not edit |
+| `scripts/build.mjs` | Reproducible esbuild build for both plugin entries |
 | `kits/` | v3 kits: `tailscale` (v3.1, automatic or manual join), `orca-server`, `base-set` |
 
 ## Develop
 
 ```sh
-npm install
+npm ci
 npm run typecheck
+npm run build
 ```
 
-Plugin: `cd adapters/orca && orca plugin dev load .` — then follow `adapters/orca/README.md`.
+After changing source, rerun `npm run build` and commit the updated `dist/`.
+Orca does not run `npm install`; the SDK and its dependencies are bundled into
+`dist/worker.mjs`. The panel is bundled too. `node_modules/` is never committed.
+
+For Orca typings and the adapter typecheck:
+
+```sh
+orca plugin types adapters/orca
+npm run typecheck:orca
+cd adapters/orca && orca plugin dev load .
+```
+
+Follow `adapters/orca/README.md` for setup and runtime verification.
+
+## Publication
+
+The normal community directory requires `orca-plugin.json` at the root of a
+dedicated public repository. This multi-project repository is a development
+layout, not a directly listable community plugin. A publication repository must
+contain the manifest at its root plus the readable core/adapter source, package
+lockfile, build script and committed `dist/`. Validate the release, push a
+`vX.Y.Z` tag matching the manifest, and add the `orca-plugin` topic. Check
+third-party redistribution licenses before publishing; the SDK's npm metadata
+currently does not declare a license.
 
 ## Notes
 
-- Control plane: Docker cloud API only. Data plane: Tailscale in userspace mode (the cloud rejects privileged/TUN), inbound via `tailscale serve` TCP forward to `orcad` on loopback :6768.
-- **Docker:** the panel takes a username and PAT, never the account password. The PAT needs Cloud Sandboxes access (`sandbox:use`) and Repo Read-only for kits. It is stored with `orca.secrets`; only the exchanged short-lived bearer token is cached in memory.
-- **Tailscale:** an OAuth client restricted to `auth_keys` write and `tag:sandbox` is stored with `orca.secrets`. The worker mints a single-use, ephemeral, pre-approved key per sandbox and supplies it through authenticated exec argv. It is not written to plugin storage or sandbox environment metadata. Without OAuth configuration, the one-time browser link remains as a fallback.
+- Control plane: Docker cloud API through `@docker/sandbox-sdk`. Data plane: Tailscale in userspace mode (the cloud rejects privileged/TUN), inbound via `tailscale serve` TCP forward to `orcad` on loopback :6768.
+- **Docker:** the panel takes a username and PAT, never the account password. The PAT needs Cloud Sandboxes access (`sandbox:use`) and Repo Read-only for kits. It is stored with `orca.secrets`; the SDK caches only short-lived bearer tokens in worker memory and reads the PAT again only when renewal is required.
+- **Tailscale:** an OAuth client restricted to `auth_keys` write and `tag:sandbox` is stored with `orca.secrets`. The core mints a single-use, ephemeral, pre-approved key per sandbox and supplies it through authenticated exec argv. It is not written to plugin storage or sandbox environment metadata. Without OAuth configuration, the one-time browser link remains as a fallback.
+- Create/start/stop/delete use non-blocking SDK operations. The worker waits for completion in the background, then refreshes panel state, so panel requests do not wait for sandbox readiness.
 - Phone: Orca Mobile for agent work (pairing over the tailnet or Orca Relay), Docker's Sandboxes web console for resume/stop. No creation from the phone (accepted limitation for now).
 - Pairing is manual in v1; API-driven pairing automation is planned.
 - `kits/orca-server` runtime egress hosts are provisional until confirmed from policy logs.

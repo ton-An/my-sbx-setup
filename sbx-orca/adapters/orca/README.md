@@ -1,8 +1,10 @@
 # SBX Orca — Orca plugin
 
-The Orca adapter uses a `trusted-worker` for Docker and Tailscale API requests
-and a components panel. It has no build step or npm dependencies inside the
-plugin. It requests only `storage:own` and `secrets:own`.
+The Orca adapter uses a `trusted-worker` and a components panel. It requests
+only `storage:own` and `secrets:own`. Docker and Tailscale behavior lives in the
+shared `../../src/` core; this adapter handles Orca secrets, storage, events and
+panel requests. Esbuild bundles the core, SDK and panel into the committed
+`dist/` entries loaded by the manifest.
 
 ## One-time setup
 
@@ -25,40 +27,53 @@ plugin. It requests only `storage:own` and `secrets:own`.
 ## Authentication and state
 
 - Docker's PAT and Tailscale's client secret live only in `orca.secrets`.
-  Short-lived Docker bearer tokens and Tailscale API tokens are cached in worker
-  memory and renewed. **Clear saved login** deletes both long-lived secrets.
-- For each sandbox, the worker mints a **single-use, ephemeral, pre-approved,
+  The SDK caches short-lived Docker bearer tokens in worker memory; its token
+  source reads the PAT from Orca only when renewal is required. Tailscale API
+  tokens are also short-lived and memory-only. **Clear saved login** deletes
+  both long-lived secrets and discards both clients.
+- For each sandbox, the core mints a **single-use, ephemeral, pre-approved,
   `tag:sandbox` auth key**. After creation it runs `tailscale up` through the
-  authenticated process API with the key as one argv value. The key is not put
-  in plugin storage, ordinary settings, or sandbox environment metadata, and
-  Tailscale revokes it after use. The long-lived OAuth secret never enters the
-  sandbox.
-- If Tailscale OAuth is not configured, the previous one-time browser login
-  link remains as a manual fallback.
+  SDK process API with the key as one argv value. The key is not put in plugin
+  storage, ordinary settings, or sandbox environment metadata, and Tailscale
+  revokes it after use. The long-lived OAuth secret never enters the sandbox.
+- If Tailscale OAuth is not configured, the one-time browser login link remains
+  as a manual fallback.
 - Non-secret username, tailnet, client ID, kit refs, TTL, and sandbox state use
   `orca.storage`. TTL defaults to 3600 seconds (one hour). Persistent atoms and
   `derived` provide panel state; no custom state files or external library.
+- Create/start/stop/delete return after the SDK accepts the operation. The
+  worker waits in the background and refreshes the panel on completion.
 
 ## Files
 
 | Path | What it is |
 |---|---|
-| `orca-plugin.json` | Manifest v2: panel, `storage:own` + `secrets:own` |
-| `worker/main.ts` | Credential validation, token renewal, Docker REST/process exec, Tailscale key minting and join |
+| `orca-plugin.json` | Manifest v2 loading `dist/worker.mjs` and `dist/panel.mjs` |
+| `worker/main.ts` | Thin Orca credential/storage/event adapter and panel handlers |
 | `src/panel.tsx` | Masked credential inputs, saved-status badges, kit refs, TTL, sandbox controls |
-| `src/protocol.ts` | Typed panel ↔ worker contract; never includes saved secret values in status responses |
+| `src/protocol.ts` | Typed panel ↔ worker contract; never includes saved secret values |
+| `dist/` | Generated runnable bundles and third-party notices; commit after every build |
+| `../../src/` | Shared SDK operations, token renewal, exec polling and Tailscale setup |
+| `../../scripts/build.mjs` | Reproducible esbuild build |
 
 ## Install and develop
 
+From `sbx-orca/`:
+
 ```sh
-cd sbx-orca/adapters/orca
-orca plugin dev load .   # loads the plugin and writes .orca/types for typechecking
-npx tsc -p .             # optional typecheck, needs the generated .orca/types
+npm ci
+npm run typecheck
+npm run build
+orca plugin types adapters/orca
+npm run typecheck:orca
+cd adapters/orca
+orca plugin dev load .
 ```
 
 The plugin requests no workspace, agent, terminal, notification, settings, or
 other host access. `trusted-worker` is the least execution profile that can run
-the Docker REST worker.
+the Docker SDK worker. It is full Node.js access, not a sandbox; capabilities
+limit Orca host APIs, not files, processes or network.
 
 ## Manual verification checklist
 
@@ -95,5 +110,6 @@ the Docker REST worker.
 - Runtime behavior still needs a real Orca/Desktop, Docker Cloud and Tailscale
   account. Create is asynchronous, and pairing remains manual in v1.
 - Kits must be published to the Docker Hub refs above before creating sandboxes.
-- `src/client.ts` (SDK-based, token-source auth) remains the core for local
-  tooling and future adapters.
+- The automatic community directory requires a dedicated repository with the
+  manifest at its root. See `../../README.md` for the publication layout and
+  third-party license check.
