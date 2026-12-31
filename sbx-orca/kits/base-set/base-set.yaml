@@ -8,5 +8,5 @@ version: "0.1.0"
 
 kits:
     - ref: docker.io/docker/sbx-kit-shell:1.0.0
-    - ref: docker.io/USERNAME/orca-server:0.1.0
-    - ref: docker.io/USERNAME/tailscale:2.0.0
+    - ref: docker.io/antonswebfabrik/orca-server:0.1.0
+    - ref: docker.io/antonswebfabrik/tailscale:2.0.0

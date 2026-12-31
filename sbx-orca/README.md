@@ -27,4 +27,4 @@ Plugin: `cd adapters/orca && orca plugin dev load .` — then follow `adapters/o
 - Phone: Orca Mobile for agent work (pairing over the tailnet or Orca Relay), Docker's Sandboxes web console for resume/stop. No creation from the phone (accepted limitation for now).
 - Pairing is manual in v1; API-driven pairing automation is planned.
 - `kits/orca-server` runtime egress hosts are provisional until confirmed from policy logs.
-- Kits publish to Docker Hub only (the cloud refuses ghcr); kit and secret changes require sandbox recreation; cloud sandboxes start with a 1h TTL (the plugin sets a longer one at creation).
+- Kits publish to Docker Hub only (the cloud refuses ghcr). The refs under `docker.io/antonswebfabrik/` are **publish targets**: build and push `orca-server`, `tailscale` and `base-set` there first (adapt `.github/workflows/publish-kits.yml`), then create sandboxes. Kit and secret changes require sandbox recreation; cloud sandboxes start with a 1h TTL (the plugin sets a longer one at creation).
