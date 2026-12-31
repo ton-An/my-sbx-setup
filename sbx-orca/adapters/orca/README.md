@@ -1,45 +1,42 @@
-# SBX Orca — Orca plugin (v2.1)
+# SBX Orca — Orca plugin
 
-The Orca adapter: a `trusted-worker` plugin with a components panel, following
-Orca's `hello-worker-panel` example pattern. No build step, no npm dependencies
-inside the plugin, and **no stored credentials anywhere**.
+The Orca adapter uses a `trusted-worker` for Docker REST requests and a
+components panel. It has no build step or npm dependencies inside the plugin,
+stores no credentials, and requests only Orca's `storage:own` capability.
 
 ## Authentication: no saved passwords, no borrowed client IDs
 
 - **Docker (interim):** paste a short-lived access token into the panel. It is
   held **only in worker memory** — never in settings, files, or environment
-  variables. Restarting the worker means providing it again. The chosen final
-  model is a **dedicated OAuth client registered with Docker for sbx-orca**
-  (authorization code + PKCE, public client, loopback redirect); until Docker
-  issues the client ID, auth stays memory-only token entry.
-- An earlier iteration hardcoded Docker CLI's own OAuth client ID for a
-  device-code flow. That was removed: the client identity belongs to Docker,
-  not to this plugin, and hardcoding a third party's OAuth client is wrong.
-  The final Docker auth model is being decided — see "Known limitations".
+  variables. Restarting the worker means providing it again. Docker's dynamic
+  client registration was tested on 2026-12-31: registration succeeded, but
+  device login was disallowed and the client was not authorized for Docker's
+  API audience. The encrypted/keychain-backed `sbx` session has no supported
+  token export, so this plugin does not read it. Browser login needs a dedicated
+  client registered and authorized by Docker; no third-party ID is hardcoded.
 - **Tailscale:** no laptop credential at all. Each sandbox prints a one-time
   login URL on boot; the worker reads it via API exec and the panel shows it
   as an "Approve Tailscale login" magic link. One browser approval per
   sandbox; the node joins as **your user**, so scope tailnet ACLs accordingly.
-- Only non-secret config (tailnet name, kit refs, TTL) lives in plugin
-  settings, with environment-variable fallbacks.
+- Only non-secret kit refs and the sandbox list live in Orca storage. Tailscale's
+  interactive login chooses the tailnet, so there is no unused tailnet setting.
 
 ## Files
 
 | Path | What it is |
 |---|---|
-| `orca-plugin.json` | Manifest v2: panel, non-secret settings, `storage:own` + `settings:own` |
-| `worker/main.ts` | Self-contained TypeScript worker: config, in-memory token, Docker REST, Tailscale login-link relay, `sbx.*` handlers |
-| `src/panel.tsx` | Components panel: token entry, magic links, sandbox list, create form |
+| `orca-plugin.json` | Manifest v2: panel and the sole `storage:own` capability |
+| `worker/main.ts` | Self-contained TypeScript worker: in-memory token, Docker REST, Tailscale login-link relay, `sbx.*` handlers |
+| `src/panel.tsx` | Components panel: token entry, persisted kit refs, magic links, sandbox list, create form |
 | `src/protocol.ts` | Typed panel ↔ worker contract (requests and events) |
 
 ## State management
 
-Orca-native, no external library (panels have no bundler, so zustand/redux
-cannot load). The sandbox list is a persistent atom
-(`atom("sandboxes", [], { persist: "storage" })`) backed by `orca.storage`;
-the worker writes it and posts `sbx.updated` after every mutation; the panel
-subscribes with `plugin.on`. Computed state uses `derived` (running-count
-badge). Login links arrive as panel events (`sbx.tailscaleLogin`).
+Orca-native, with no external library or custom state files. Persistent atoms
+back the sandbox list and kit refs with `orca.storage`; the worker also uses
+`orca.storage.set` directly and posts `sbx.updated` after every mutation.
+Computed state uses `derived` (running-count badge). Login links arrive as
+panel events (`sbx.tailscaleLogin`).
 
 ## Install and develop
 
@@ -49,9 +46,11 @@ orca plugin dev load .   # loads the plugin and writes .orca/types for typecheck
 npx tsc -p .             # optional typecheck, needs the generated .orca/types
 ```
 
-Approve the plugin in Settings → Plugins (full access, one time), set the
-non-secret settings (tailnet, kit refs — base workload first, TTL), then open
-the SBX Orca panel.
+Approve the plugin in Settings → Plugins and grant only `storage:own`, then
+open the SBX Orca panel and enter the kit refs (base workload first). The
+plugin requests no workspace, agent, terminal, notification, settings, or
+secret-store access. `trusted-worker` is the least execution profile that can
+run the Docker REST worker.
 
 ## Manual verification checklist
 
@@ -79,11 +78,10 @@ the SBX Orca panel.
 
 ## Known limitations
 
-- **Docker auth is interim** (memory-only token entry) pending registration of
-  a dedicated OAuth client for sbx-orca with Docker (authorization code +
-  PKCE, public client, loopback redirect). The registration request has been
-  drafted; once Docker issues the client ID, the browser flow will be
-  implemented against it. No third-party client IDs are hardcoded.
+- **Docker auth is interim** (memory-only token entry). Self-service dynamic
+  registration did not yield a usable API client, and `sbx` credentials cannot
+  be exported through a supported command. A dedicated sbx-orca client must be
+  registered and authorized by Docker before browser login can replace this.
 - The Docker REST request/response shapes live in the `api` helper in
   `worker/main.ts`; confirm them against the OpenAPI spec on first run.
 - The exec request/response shape used to read the Tailscale login URL is
