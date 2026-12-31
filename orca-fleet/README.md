@@ -18,7 +18,6 @@ Built on top of this repository's existing sbx kit work (`tailscale/` history,
 | `src/` | `sandbox-core`: SDK client wrapper, config, Tailscale key minting, kit refs, state |
 | `adapters/orca/` | The Orca plugin: trusted-worker + components panel for fleet control (see its README) |
 | `kits/` | v3 kit definitions: `tailscale` (v2), `orca-server`, `fleet-set` |
-| `test/` | Unit tests for the pure modules (node:test via tsx) |
 
 ## Quickstart
 
@@ -31,7 +30,6 @@ to Docker Hub (cloud pulls only from Docker Hub, not ghcr).
 cd orca-fleet
 npm install
 npm run typecheck
-npm test
 ```
 
 The Orca plugin lives in `adapters/orca/`; install it with
@@ -40,9 +38,8 @@ The Orca plugin lives in `adapters/orca/`; install it with
 
 ## Status
 
-Verified in this environment: strict TypeScript typecheck, 18 unit tests for
-`sandbox-core`, and `orca-plugin.json` validated against Orca's official
-manifest v2 JSON schema. Kit descriptors were validated against the v3 kit
+Verified in this environment: strict TypeScript typecheck, and
+`orca-plugin.json` validated against Orca's official manifest v2 JSON schema. Kit descriptors were validated against the v3 kit
 schema during development. Not verified here (requires your Docker and
 Tailscale credentials and the Orca app): the adapter's runtime behavior and
 panel typecheck (which uses Orca-generated types). Follow
