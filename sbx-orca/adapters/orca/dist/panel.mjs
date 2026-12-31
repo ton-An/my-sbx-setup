@@ -15,8 +15,9 @@ import {
   Text
 } from "orca";
 import { jsx, jsxs } from "orca/jsx-runtime";
+var DEFAULT_KIT_REFS = "docker.io/sbx/shell:1.0.0";
 var sandboxes = atom("sandboxes", [], { persist: "storage" });
-var kitRefs = atom("kitRefs", "docker.io/docker/sbx-kit-shell:1.0.0", { persist: "storage" });
+var kitRefs = atom("kitRefs", DEFAULT_KIT_REFS, { persist: "storage" });
 var ttlSeconds = atom("ttlSeconds", "3600", { persist: "storage" });
 var runningCount = derived(
   () => read(sandboxes).filter((sandbox) => sandbox.status === "running").length
@@ -98,6 +99,9 @@ async function create() {
   }
 }
 function setup(ctx) {
+  if (read(kitRefs) === "docker.io/docker/sbx-kit-shell:1.0.0") {
+    set(kitRefs, DEFAULT_KIT_REFS);
+  }
   ctx.subscriptions.push(
     plugin.on("sbx.updated", ({ sandboxes: list }) => set(sandboxes, list)),
     plugin.on("sbx.dockerLoginRequired", ({ reason }) => {
