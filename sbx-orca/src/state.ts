@@ -17,7 +17,7 @@ export type SandboxRecordInput = Omit<SandboxRecord, "createdAt" | "updatedAt"> 
   createdAt?: string;
 };
 
-export class FleetState {
+export class SbxState {
   constructor(private readonly file: string) {}
 
   async list(): Promise<SandboxRecord[]> {

@@ -1,4 +1,4 @@
-export interface FleetConfig {
+export interface SbxConfig {
   dockerUsername: string;
   dockerPat: string;
   tailscaleClientId: string;
@@ -16,19 +16,19 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
   return value;
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): FleetConfig {
-  const ttlRaw = env.FLEET_TTL_SECONDS ?? "21600";
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): SbxConfig {
+  const ttlRaw = env.SBX_TTL_SECONDS ?? "21600";
   const ttlSeconds = Number.parseInt(ttlRaw, 10);
   if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
-    throw new Error(`FLEET_TTL_SECONDS must be a positive integer, got "${ttlRaw}"`);
+    throw new Error(`SBX_TTL_SECONDS must be a positive integer, got "${ttlRaw}"`);
   }
 
-  const kitRefs = (env.FLEET_KIT_REFS ?? "")
+  const kitRefs = (env.SBX_KIT_REFS ?? "")
     .split(",")
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
   if (kitRefs.length === 0) {
-    throw new Error("missing required environment variable FLEET_KIT_REFS (comma-separated, base workload first); see .env.example");
+    throw new Error("missing required environment variable SBX_KIT_REFS (comma-separated, base workload first); see .env.example");
   }
 
   return {

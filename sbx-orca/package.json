@@ -1,8 +1,8 @@
 {
-  "name": "sandbox-fleet",
+  "name": "sbx-orca",
   "private": true,
   "version": "0.1.0",
-  "description": "Agent-agnostic, adapter-agnostic Docker Cloud Sandboxes fleet controlled from Orca",
+  "description": "Agent-agnostic, adapter-agnostic Docker Cloud Sandboxes controlled from Orca",
   "type": "module",
   "engines": {
     "node": ">=20"

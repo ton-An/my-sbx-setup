@@ -12,9 +12,9 @@ import {
   Text,
   type PanelContext,
 } from "orca";
-import type { FleetSandbox } from "./protocol";
+import type { SbxSandbox } from "./protocol";
 
-const sandboxes = atom<readonly FleetSandbox[]>([]);
+const sandboxes = atom<readonly SbxSandbox[]>([]);
 const draft = atom("");
 const busy = atom(false);
 const error = atom<string | null>(null);
@@ -27,7 +27,7 @@ async function refresh(): Promise<void> {
   set(busy, true);
   set(error, null);
   try {
-    const { sandboxes: list } = await plugin.request("fleet.list", {});
+    const { sandboxes: list } = await plugin.request("sbx.list", {});
     set(sandboxes, list);
   } catch (cause) {
     set(error, message(cause));
@@ -44,7 +44,7 @@ async function create(): Promise<void> {
   set(busy, true);
   set(error, null);
   try {
-    await plugin.request("fleet.create", { name });
+    await plugin.request("sbx.create", { name });
     set(draft, "");
     await refresh();
   } catch (cause) {
@@ -53,7 +53,7 @@ async function create(): Promise<void> {
   }
 }
 
-async function act(id: string, request: "fleet.start" | "fleet.stop" | "fleet.remove"): Promise<void> {
+async function act(id: string, request: "sbx.start" | "sbx.stop" | "sbx.remove"): Promise<void> {
   set(busy, true);
   set(error, null);
   try {
@@ -74,7 +74,7 @@ export default function Panel() {
   return (
     <Stack gap="md">
       <Row justify="between">
-        <Heading>Sandbox Fleet</Heading>
+        <Heading>SBX Orca</Heading>
         <Button variant="ghost" icon="refresh" onPress={() => void refresh()} disabled={read(busy)}>
           Refresh
         </Button>
@@ -104,15 +104,15 @@ export default function Panel() {
           </Stack>
           <Row gap="xs">
             {sandbox.status === "running" ? (
-              <Button variant="ghost" icon="stop" onPress={() => void act(sandbox.id, "fleet.stop")} disabled={read(busy)}>
+              <Button variant="ghost" icon="stop" onPress={() => void act(sandbox.id, "sbx.stop")} disabled={read(busy)}>
                 Stop
               </Button>
             ) : (
-              <Button variant="ghost" icon="play" onPress={() => void act(sandbox.id, "fleet.start")} disabled={read(busy)}>
+              <Button variant="ghost" icon="play" onPress={() => void act(sandbox.id, "sbx.start")} disabled={read(busy)}>
                 Start
               </Button>
             )}
-            <Button variant="ghost" icon="delete" onPress={() => void act(sandbox.id, "fleet.remove")} disabled={read(busy)}>
+            <Button variant="ghost" icon="delete" onPress={() => void act(sandbox.id, "sbx.remove")} disabled={read(busy)}>
               Delete
             </Button>
           </Row>

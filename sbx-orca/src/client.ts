@@ -1,22 +1,22 @@
 import { Client, Size } from "@docker/sandbox-sdk";
 import type { CreateOptions, KitComposition, Sandbox, SandboxSpec } from "@docker/sandbox-sdk";
-import type { FleetConfig } from "./config.js";
+import type { SbxConfig } from "./config.js";
 import type { KitRef } from "./kits.js";
 
-export type FleetSize = "micro" | "small" | "medium";
+export type SbxSize = "micro" | "small" | "medium";
 
-export interface CreateFleetSandboxInput {
+export interface CreateSbxSandboxInput {
   name: string;
   kitRefs: KitRef[];
   environment?: Record<string, string>;
   ttlSeconds?: number;
-  size?: FleetSize;
+  size?: SbxSize;
 }
 
-export class FleetClient {
+export class SbxClient {
   private readonly client: Client;
 
-  constructor(config: FleetConfig) {
+  constructor(config: SbxConfig) {
     this.client = Client.cloud({ username: config.dockerUsername, pat: config.dockerPat });
   }
 
@@ -28,7 +28,7 @@ export class FleetClient {
     return this.client.kits.resolve(spec);
   }
 
-  create(input: CreateFleetSandboxInput): Promise<Sandbox> {
+  create(input: CreateSbxSandboxInput): Promise<Sandbox> {
     const options: CreateOptions = {
       displayName: input.name,
       kits: input.kitRefs,

@@ -1,4 +1,4 @@
-# sandbox-fleet
+# sbx-orca
 
 Docker Cloud Sandboxes controlled from Orca. Agent-agnostic, adapter-agnostic.
 No SSH, no `sbx` CLI on the control path, no manager host, no custom webpage.
@@ -7,9 +7,9 @@ No SSH, no `sbx` CLI on the control path, no manager host, no custom webpage.
 
 | Path | What it is |
 |---|---|
-| `adapters/orca/` | The Orca plugin: fleet panel + worker. **Start here** — its README has install steps and the verification checklist |
+| `adapters/orca/` | The Orca plugin: panel + worker. **Start here** — its README has install steps and the verification checklist |
 | `src/` | `sandbox-core`: SDK client wrapper (`@docker/sandbox-sdk`), config, Tailscale key minting, kit refs, state |
-| `kits/` | v3 kits: `tailscale` (v2), `orca-server`, `fleet-set` |
+| `kits/` | v3 kits: `tailscale` (v2), `orca-server`, `base-set` |
 
 ## Develop
 

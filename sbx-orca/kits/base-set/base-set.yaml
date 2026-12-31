@@ -2,7 +2,7 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/docker/sandbox-kit-spec/main/schema/kit.schema.json
 schemaVersion: "3"
 kind: set
-displayName: Orca fleet base
+displayName: SBX Orca base
 description: Shell base workload + headless Orca server + Tailscale; add user workflow kits in README
 version: "0.1.0"
 

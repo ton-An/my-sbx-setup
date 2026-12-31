@@ -1,4 +1,4 @@
-# Sandbox Fleet — Orca plugin (v1)
+# SBX Orca — Orca plugin (v1)
 
 The Orca adapter: a `trusted-worker` plugin with a components panel, following
 Orca's `hello-worker-panel` example pattern. No build step, no npm dependencies
@@ -9,23 +9,23 @@ inside the plugin (Orca plugins ship without `node_modules`).
 | Path | What it is |
 |---|---|
 | `orca-plugin.json` | Manifest v2: panel, settings, `storage:own` + `settings:own` capabilities |
-| `worker/main.mjs` | Worker: `fleet.list/create/start/stop/remove` panel handlers, config from settings or env |
+| `worker/main.mjs` | Worker: `sbx.list/create/start/stop/remove` panel handlers, config from settings or env |
 | `worker/docker.mjs` | Docker cloud REST in one isolated module (Hub login → JWT, `/v0/sandboxes`) |
 | `worker/tailscale.mjs` | Ephemeral, single-use, `tag:sandbox` key minting via the Tailscale API |
-| `src/panel.tsx` | Components panel: fleet list, create form, start/stop/delete buttons |
+| `src/panel.tsx` | Components panel: sandbox list, create form, start/stop/delete buttons |
 | `src/protocol.ts` | Typed panel ↔ worker contract (`PluginRequests`) |
 
 ## Install and develop
 
 ```sh
-cd sandbox-fleet/adapters/orca
+cd sbx-orca/adapters/orca
 orca plugin dev load .   # loads the plugin and writes .orca/types for typechecking
 npx tsc -p .             # optional typecheck, needs the generated .orca/types
 ```
 
 Approve the plugin in Settings → Plugins (full access, one time), fill in the
 plugin settings (Docker username + PAT, Tailscale OAuth client ID + secret,
-tailnet, kit refs — base workload first), then open the Sandbox Fleet panel.
+tailnet, kit refs — base workload first), then open the SBX Orca panel.
 Every setting also has an environment-variable fallback (see the manifest
 descriptions), so secrets do not have to live in Orca's settings storage.
 
@@ -33,7 +33,7 @@ descriptions), so secrets do not have to live in Orca's settings storage.
 
 This replaces automated spikes; run it on your machine with your credentials.
 
-1. **List:** the panel shows your existing cloud sandboxes (`fleet.list`).
+1. **List:** the panel shows your existing cloud sandboxes (`sbx.list`).
 2. **Create:** enter a name and press Create. Creation is asynchronous;
    refresh after ~30 seconds. The worker mints a single-use ephemeral key and
    passes it as the `TAILSCALE_AUTH_KEY` launch environment variable.
