@@ -3862,23 +3862,6 @@ function timeoutSignal(signal, timeoutMs = 3e4) {
   const timeout = AbortSignal.timeout(timeoutMs);
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
-function sleep(ms, signal) {
-  signal.throwIfAborted();
-  return new Promise((resolve, reject) => {
-    const abort = () => {
-      clearTimeout(timer);
-      reject(signal.reason ?? new Error("Aborted"));
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", abort);
-      resolve();
-    }, ms);
-    signal.addEventListener("abort", abort, { once: true });
-    if (signal.aborted) {
-      abort();
-    }
-  });
-}
 
 // src/auth.ts
 var DOCKER_TOKEN_URL = "https://hub.docker.com/v2/auth/token";
@@ -3888,10 +3871,46 @@ var DockerAuthError = class extends Error {
     this.name = "DockerAuthError";
   }
 };
-function tokenExpiry(value) {
-  const seconds = Number(value);
-  const lifetime = Number.isFinite(seconds) && seconds > 0 ? seconds : 3600;
-  return new Date(Date.now() + lifetime * 1e3);
+function jwtExpiry(token) {
+  const parts = token.split(".");
+  if (parts.length !== 3) {
+    return void 0;
+  }
+  let payload;
+  try {
+    payload = JSON.parse(Buffer.from(parts[1] ?? "", "base64url").toString("utf8"));
+  } catch {
+    throw new Error("Authentication returned a malformed JWT");
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("Authentication returned a malformed JWT");
+  }
+  const exp = payload.exp;
+  if (exp === void 0) {
+    return void 0;
+  }
+  if (typeof exp !== "number" || !Number.isFinite(exp)) {
+    throw new Error("Authentication returned an invalid JWT expiry");
+  }
+  const expiry = new Date(exp * 1e3);
+  if (!Number.isFinite(expiry.getTime()) || expiry.getTime() <= Date.now()) {
+    throw new Error("Authentication returned an expired token");
+  }
+  return expiry;
+}
+function tokenExpiry(token, expiresIn) {
+  const expiry = jwtExpiry(token);
+  if (expiry) {
+    return expiry;
+  }
+  const seconds = Number(expiresIn);
+  if (Number.isFinite(seconds) && seconds > 0) {
+    const fallback = new Date(Date.now() + seconds * 1e3);
+    if (Number.isFinite(fallback.getTime())) {
+      return fallback;
+    }
+  }
+  throw new Error("Authentication response did not include a valid token expiry");
 }
 async function jsonObject(response) {
   const data = await response.json();
@@ -3915,7 +3934,10 @@ async function exchangeDockerToken(credentials, signal) {
   if (typeof data.access_token !== "string" || !data.access_token) {
     throw new Error("Docker token exchange returned no access token");
   }
-  return { value: data.access_token, expiry: tokenExpiry(data.expires_in) };
+  return {
+    value: data.access_token,
+    expiry: tokenExpiry(data.access_token, data.expires_in)
+  };
 }
 var DockerPatTokenSource = class {
   constructor(credentials, onLoginRequired) {
@@ -4714,7 +4736,7 @@ function createSseClient({
   ...options
 }) {
   let lastEventId;
-  const sleep2 = sseSleepFn ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const sleep3 = sseSleepFn ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   const createStream = async function* () {
     let retryDelay = sseDefaultRetryDelay ?? 3e3;
     let attempt = 0;
@@ -4818,7 +4840,7 @@ function createSseClient({
           break;
         }
         const backoff = Math.min(retryDelay * 2 ** (attempt - 1), sseMaxRetryDelay ?? 3e4);
-        await sleep2(backoff);
+        await sleep3(backoff);
       }
     }
   };
@@ -10732,6 +10754,7 @@ function resolveCloudAuth(options, hubLoginUrl) {
 }
 
 // src/client.ts
+import { setTimeout as sleep } from "node:timers/promises";
 function sandboxSummary(sandbox) {
   const info = sandbox.info();
   return { id: info.id, displayName: info.displayName, status: info.status };
@@ -10829,7 +10852,7 @@ var SbxClient = class {
         stderr += stderrDecoder.decode();
         return { exitCode: output.exited.exitCode, stdout, stderr };
       }
-      await sleep(500, execSignal);
+      await sleep(500, void 0, { signal: execSignal });
     }
     throw new Error("Sandbox command timed out");
   }
@@ -10841,6 +10864,9 @@ var SbxClient = class {
     return this.client.sandboxes.get(clean, { signal });
   }
 };
+
+// src/tailscale.ts
+import { setTimeout as sleep2 } from "node:timers/promises";
 
 // src/names.ts
 function sanitizeHostname(name, fallback = "sandbox") {
@@ -10880,7 +10906,10 @@ async function requestTailscaleToken(credentials, signal) {
   if (typeof data.access_token !== "string" || !data.access_token) {
     throw new Error("Tailscale token exchange returned no access token");
   }
-  return { value: data.access_token, expiresAt: tokenExpiry(data.expires_in) };
+  return {
+    value: data.access_token,
+    expiresAt: tokenExpiry(data.access_token, data.expires_in)
+  };
 }
 async function validateTailscaleCredentials(credentials, signal) {
   await requestTailscaleToken(credentials, signal);
@@ -10996,7 +11025,7 @@ var TailscaleService = class {
           throw cause;
         }
       }
-      await sleep(5e3, signal);
+      await sleep2(5e3, void 0, { signal });
     }
     throw new Error("Tailscale did not become ready in the sandbox");
   }
@@ -11015,7 +11044,7 @@ var TailscaleService = class {
           throw cause;
         }
       }
-      await sleep(5e3, signal);
+      await sleep2(5e3, void 0, { signal });
     }
     throw new Error("Tailscale login link did not appear");
   }

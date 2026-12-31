@@ -15,10 +15,47 @@ export class DockerAuthError extends Error {
   }
 }
 
-export function tokenExpiry(value: unknown): Date {
-  const seconds = Number(value);
-  const lifetime = Number.isFinite(seconds) && seconds > 0 ? seconds : 3600;
-  return new Date(Date.now() + lifetime * 1000);
+function jwtExpiry(token: string): Date | undefined {
+  const parts = token.split(".");
+  if (parts.length !== 3) {
+    return undefined;
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(Buffer.from(parts[1] ?? "", "base64url").toString("utf8"));
+  } catch {
+    throw new Error("Authentication returned a malformed JWT");
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("Authentication returned a malformed JWT");
+  }
+  const exp = (payload as Record<string, unknown>).exp;
+  if (exp === undefined) {
+    return undefined;
+  }
+  if (typeof exp !== "number" || !Number.isFinite(exp)) {
+    throw new Error("Authentication returned an invalid JWT expiry");
+  }
+  const expiry = new Date(exp * 1000);
+  if (!Number.isFinite(expiry.getTime()) || expiry.getTime() <= Date.now()) {
+    throw new Error("Authentication returned an expired token");
+  }
+  return expiry;
+}
+
+export function tokenExpiry(token: string, expiresIn?: unknown): Date {
+  const expiry = jwtExpiry(token);
+  if (expiry) {
+    return expiry;
+  }
+  const seconds = Number(expiresIn);
+  if (Number.isFinite(seconds) && seconds > 0) {
+    const fallback = new Date(Date.now() + seconds * 1000);
+    if (Number.isFinite(fallback.getTime())) {
+      return fallback;
+    }
+  }
+  throw new Error("Authentication response did not include a valid token expiry");
 }
 
 async function jsonObject(response: Response): Promise<Record<string, unknown>> {
@@ -47,7 +84,10 @@ export async function exchangeDockerToken(
   if (typeof data.access_token !== "string" || !data.access_token) {
     throw new Error("Docker token exchange returned no access token");
   }
-  return { value: data.access_token, expiry: tokenExpiry(data.expires_in) };
+  return {
+    value: data.access_token,
+    expiry: tokenExpiry(data.access_token, data.expires_in),
+  };
 }
 
 export class DockerPatTokenSource implements TokenSource {

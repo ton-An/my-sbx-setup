@@ -1,5 +1,6 @@
 import type { KitComposition } from "@docker/sandbox-sdk";
-import { sleep, timeoutSignal } from "./async.js";
+import { setTimeout as sleep } from "node:timers/promises";
+import { timeoutSignal } from "./async.js";
 import { DockerAuthError, tokenExpiry } from "./auth.js";
 import type { SbxClient } from "./client.js";
 import type { KitRef } from "./kits.js";
@@ -59,7 +60,10 @@ async function requestTailscaleToken(
   if (typeof data.access_token !== "string" || !data.access_token) {
     throw new Error("Tailscale token exchange returned no access token");
   }
-  return { value: data.access_token, expiresAt: tokenExpiry(data.expires_in) };
+  return {
+    value: data.access_token,
+    expiresAt: tokenExpiry(data.access_token, data.expires_in),
+  };
 }
 
 export async function validateTailscaleCredentials(
@@ -212,7 +216,7 @@ export class TailscaleService {
           throw cause;
         }
       }
-      await sleep(5000, signal);
+      await sleep(5000, undefined, { signal });
     }
     throw new Error("Tailscale did not become ready in the sandbox");
   }
@@ -236,7 +240,7 @@ export class TailscaleService {
           throw cause;
         }
       }
-      await sleep(5000, signal);
+      await sleep(5000, undefined, { signal });
     }
     throw new Error("Tailscale login link did not appear");
   }

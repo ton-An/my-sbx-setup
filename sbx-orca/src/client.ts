@@ -1,4 +1,5 @@
 import { Client } from "@docker/sandbox-sdk";
+import { setTimeout as sleep } from "node:timers/promises";
 import type {
   CreateOptions,
   KitComposition,
@@ -6,7 +7,7 @@ import type {
   Sandbox,
   TokenSource,
 } from "@docker/sandbox-sdk";
-import { sleep, timeoutSignal } from "./async.js";
+import { timeoutSignal } from "./async.js";
 import type { KitRef } from "./kits.js";
 
 export type SbxSandbox = {
@@ -150,7 +151,7 @@ export class SbxClient {
         stderr += stderrDecoder.decode();
         return { exitCode: output.exited.exitCode, stdout, stderr };
       }
-      await sleep(500, execSignal);
+      await sleep(500, undefined, { signal: execSignal });
     }
     throw new Error("Sandbox command timed out");
   }
