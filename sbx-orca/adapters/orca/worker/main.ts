@@ -6,10 +6,7 @@ import {
 } from "../../../src/auth.js";
 import { SbxClient } from "../../../src/client.js";
 import type { KitRef } from "../../../src/kits.js";
-import {
-  TailscaleService,
-  validateTailscaleCredentials,
-} from "../../../src/tailscale.js";
+import { TailscaleService } from "../../../src/tailscale.js";
 import type { SbxAuthStatus } from "../src/protocol.js";
 
 const AUTH_CONFIG_KEY = "authConfig";
@@ -166,16 +163,6 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     } catch (cause) {
       signal.throwIfAborted();
       throw new Error("Docker PAT login failed; check the username, PAT, and its scopes", { cause });
-    }
-    try {
-      await validateTailscaleCredentials({
-        tailnet: config.tailnet,
-        clientId: config.tailscaleClientId,
-        clientSecret,
-      }, signal);
-    } catch (cause) {
-      signal.throwIfAborted();
-      throw new Error("Tailscale OAuth login failed; check the client ID and secret", { cause });
     }
     await orca.secrets.set(DOCKER_PAT_KEY, pat);
     await orca.secrets.set(TAILSCALE_SECRET_KEY, clientSecret);

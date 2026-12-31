@@ -66,13 +66,6 @@ async function requestTailscaleToken(
   };
 }
 
-export async function validateTailscaleCredentials(
-  credentials: TailscaleCredentials,
-  signal?: AbortSignal,
-): Promise<void> {
-  await requestTailscaleToken(credentials, signal);
-}
-
 function usesTailscale(
   composition: KitComposition,
   kitRefs: readonly KitRef[],

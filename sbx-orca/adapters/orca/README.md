@@ -20,9 +20,10 @@ panel requests. Esbuild bundles the core, SDK and panel into the committed
    - Docker username and PAT
    - Tailnet name, or `-` for the default tailnet
    - Tailscale OAuth client ID and secret
-5. Press **Save login**. Orca validates both token exchanges before storing the
-   PAT and client secret. Password inputs are masked, cleared after saving, and
-   never read back from the secret store into the panel.
+5. Press **Save login**. The Docker PAT exchange is checked before storing the
+   credentials. Tailscale credentials are not tested with a separate request;
+   the first automatic join uses them and reports any failure. Password inputs
+   are masked, cleared after saving, and never read back into the panel.
 
 ## Authentication and state
 
@@ -78,7 +79,8 @@ limit Orca host APIs, not files, processes or network.
 ## Manual verification checklist
 
 1. **Saved login:** the panel reports OS-keyring protection and saved Docker /
-   automatic Tailscale status. Invalid credentials are rejected before saving.
+   automatic Tailscale status. Invalid Docker credentials are rejected before
+   saving; invalid Tailscale credentials surface on the first real join call.
 2. **List:** the panel shows existing cloud sandboxes without re-entering the PAT.
 3. **Create:** use `docker.io/antonswebfabrik/base-set:0.2.0` plus any workflow
    kits, enter a name, and press Create. Creation is asynchronous; refresh later.

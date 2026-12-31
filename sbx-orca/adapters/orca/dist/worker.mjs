@@ -10911,9 +10911,6 @@ async function requestTailscaleToken(credentials, signal) {
     expiresAt: tokenExpiry(data.access_token, data.expires_in)
   };
 }
-async function validateTailscaleCredentials(credentials, signal) {
-  await requestTailscaleToken(credentials, signal);
-}
 function usesTailscale(composition, kitRefs) {
   const resolved = JSON.stringify(composition);
   return resolved.includes("tailscaled") || resolved.includes("/tailscale:") || kitRefs.some((kit) => kit.ref.includes("/tailscale:"));
@@ -11175,16 +11172,6 @@ async function activate(orca) {
     } catch (cause) {
       signal.throwIfAborted();
       throw new Error("Docker PAT login failed; check the username, PAT, and its scopes", { cause });
-    }
-    try {
-      await validateTailscaleCredentials({
-        tailnet: config.tailnet,
-        clientId: config.tailscaleClientId,
-        clientSecret
-      }, signal);
-    } catch (cause) {
-      signal.throwIfAborted();
-      throw new Error("Tailscale OAuth login failed; check the client ID and secret", { cause });
     }
     await orca.secrets.set(DOCKER_PAT_KEY, pat);
     await orca.secrets.set(TAILSCALE_SECRET_KEY, clientSecret);
