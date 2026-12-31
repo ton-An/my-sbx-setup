@@ -14,6 +14,7 @@ export interface CreateSbxSandboxInput {
   name: string;
   kitRefs: KitRef[];
   environment?: Record<string, string>;
+  ttlSeconds?: number;
   size?: SbxSize;
 }
 
@@ -37,6 +38,8 @@ export class SbxClient {
       displayName: input.name,
       kits: input.kitRefs,
       environment: input.environment,
+      timeoutSeconds: input.ttlSeconds ?? 3600,
+      onTimeout: "stop",
       size: input.size ? Size[input.size] : Size.small,
     };
     return this.client.sandboxes.create(options);

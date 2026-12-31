@@ -18,8 +18,9 @@ stores no credentials, and requests only Orca's `storage:own` capability.
   login URL on boot; the worker reads it via API exec and the panel shows it
   as an "Approve Tailscale login" magic link. One browser approval per
   sandbox; the node joins as **your user**, so scope tailnet ACLs accordingly.
-- Only non-secret kit refs and the sandbox list live in Orca storage. Tailscale's
-  interactive login chooses the tailnet, so there is no unused tailnet setting.
+- Only non-secret kit refs, TTL, and the sandbox list live in Orca storage. TTL
+  defaults to 3600 seconds (one hour). Tailscale's interactive login chooses the
+  tailnet, so there is no unused tailnet setting.
 
 ## Files
 
@@ -27,13 +28,13 @@ stores no credentials, and requests only Orca's `storage:own` capability.
 |---|---|
 | `orca-plugin.json` | Manifest v2: panel and the sole `storage:own` capability |
 | `worker/main.ts` | Self-contained TypeScript worker: in-memory token, Docker REST, Tailscale login-link relay, `sbx.*` handlers |
-| `src/panel.tsx` | Components panel: token entry, persisted kit refs, magic links, sandbox list, create form |
+| `src/panel.tsx` | Components panel: token entry, persisted kit refs and TTL, magic links, sandbox list, create form |
 | `src/protocol.ts` | Typed panel ↔ worker contract (requests and events) |
 
 ## State management
 
 Orca-native, with no external library or custom state files. Persistent atoms
-back the sandbox list and kit refs with `orca.storage`; the worker also uses
+back the sandbox list, kit refs, and TTL with `orca.storage`; the worker also uses
 `orca.storage.set` directly and posts `sbx.updated` after every mutation.
 Computed state uses `derived` (running-count badge). Login links arrive as
 panel events (`sbx.tailscaleLogin`).
@@ -47,7 +48,8 @@ npx tsc -p .             # optional typecheck, needs the generated .orca/types
 ```
 
 Approve the plugin in Settings → Plugins and grant only `storage:own`, then
-open the SBX Orca panel and enter the kit refs (base workload first). The
+open the SBX Orca panel and enter the kit refs (base workload first) and TTL
+(default 3600 seconds). The
 plugin requests no workspace, agent, terminal, notification, settings, or
 secret-store access. `trusted-worker` is the least execution profile that can
 run the Docker REST worker.

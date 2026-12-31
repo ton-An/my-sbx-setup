@@ -10,7 +10,7 @@ declare module "orca" {
   interface PluginRequests {
     "sbx.token": { input: { token: string }; output: { ok: boolean } };
     "sbx.refresh": { input: {}; output: { ok: boolean } };
-    "sbx.create": { input: { name: string; kitRefs: string[] }; output: { ok: boolean } };
+    "sbx.create": { input: { name: string; kitRefs: string[]; ttlSeconds: number }; output: { ok: boolean } };
     "sbx.start": { input: { id: string }; output: { ok: boolean } };
     "sbx.stop": { input: { id: string }; output: { ok: boolean } };
     "sbx.remove": { input: { id: string }; output: { ok: boolean } };

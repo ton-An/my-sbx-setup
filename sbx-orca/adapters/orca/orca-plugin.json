@@ -4,7 +4,7 @@
   "execution": "trusted-worker",
   "id": "sbx-orca",
   "name": "SBX Orca",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Create, start, stop and delete Docker Cloud Sandboxes from Orca. No stored credentials: the Docker token is held in worker memory only, and each sandbox joins Tailscale through a one-time login link shown in the panel.",
   "engines": {
     "orca": ">=1.4.246"

@@ -1,5 +1,6 @@
 export interface SbxConfig {
   kitRefs: string[];
+  ttlSeconds: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): SbxConfig {
@@ -11,5 +12,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): SbxConfig {
     throw new Error("missing required environment variable SBX_KIT_REFS (comma-separated, base workload first)");
   }
 
-  return { kitRefs };
+  const ttlRaw = env.SBX_TTL_SECONDS ?? "3600";
+  const ttlSeconds = Number(ttlRaw);
+  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds <= 0) {
+    throw new Error(`SBX_TTL_SECONDS must be a positive integer, got "${ttlRaw}"`);
+  }
+
+  return { kitRefs, ttlSeconds };
 }

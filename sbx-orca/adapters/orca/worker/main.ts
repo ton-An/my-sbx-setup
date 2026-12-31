@@ -80,8 +80,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     return { ok: true };
   });
 
-  orca.panels.handle("sbx.create", async ({ name, kitRefs }) => {
+  orca.panels.handle("sbx.create", async ({ name, kitRefs, ttlSeconds }) => {
     const clean = String(name ?? "").trim();
+    const ttl = Number(ttlSeconds ?? 3600);
     const refs = (Array.isArray(kitRefs) ? kitRefs : [])
       .map((entry) => String(entry).trim())
       .filter(Boolean);
@@ -91,9 +92,14 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     if (refs.length === 0) {
       throw new Error("Add at least one kit reference, base workload first");
     }
+    if (!Number.isSafeInteger(ttl) || ttl <= 0) {
+      throw new Error("TTL must be a positive integer in seconds");
+    }
     const created = await api("POST", "/v0/sandboxes", {
       displayName: clean,
       kits: refs,
+      timeoutSeconds: ttl,
+      onTimeout: "stop",
     });
     const id = String(created?.id ?? created?.sandbox?.id ?? created?.resourceId ?? "");
     if (id) {

@@ -22,6 +22,7 @@ interface LoginLink {
 
 const sandboxes = atom<readonly SbxSandbox[]>("sandboxes", [], { persist: "storage" });
 const kitRefs = atom("kitRefs", "docker.io/docker/sbx-kit-shell:1.0.0", { persist: "storage" });
+const ttlSeconds = atom("ttlSeconds", "3600", { persist: "storage" });
 const runningCount = derived(
   () => read(sandboxes).filter((sandbox) => sandbox.status === "running").length,
 );
@@ -71,7 +72,7 @@ async function create(): Promise<void> {
   if (!name || refs.length === 0) {
     return;
   }
-  if (await run("sbx.create", { name, kitRefs: refs })) {
+  if (await run("sbx.create", { name, kitRefs: refs, ttlSeconds: Number(read(ttlSeconds)) })) {
     set(draft, "");
   }
 }
@@ -151,6 +152,11 @@ export default function Panel() {
         value={read(kitRefs)}
         onChange={(value) => set(kitRefs, value)}
       />
+      <Input
+        label="TTL in seconds (default: 3600 = one hour)"
+        value={read(ttlSeconds)}
+        onChange={(value) => set(ttlSeconds, value)}
+      />
       <Row gap="xs">
         <Input
           label="Sandbox name"
@@ -163,7 +169,7 @@ export default function Panel() {
         <Button
           icon="add"
           onPress={() => void create()}
-          disabled={read(busy) || !read(draft).trim() || !read(kitRefs).trim()}
+          disabled={read(busy) || !read(draft).trim() || !read(kitRefs).trim() || !read(ttlSeconds).trim()}
         >
           Create
         </Button>
