@@ -3,8 +3,8 @@
 schemaVersion: "3"
 kind: mixin
 displayName: tailscale
-description: Tailscale userspace node with one-time browser login link, TCP serve for Orca
-version: "3.0.0"
+description: Tailscale userspace node with worker-driven login and TCP serve for Orca
+version: "3.1.0"
 
 args:
   port:
@@ -75,16 +75,16 @@ capabilities:
                             sleep 1
                         done
                         [ "$ready" = 1 ] || { echo "tailscaled did not answer at $socket"; exit 1; }
-                        name=$(printf '%s' "${SANDBOX_NAME:-}" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '-' | sed 's/^-*//' | cut -c1-20 | sed 's/-*$//')
-                        echo "One-time login URL appears below; approve it in a browser to join the tailnet."
-                        tailscale --socket="$socket" up \
-                            --hostname="${name:-sandbox}" \
-                            --accept-dns=false \
-                            --netfilter-mode=off
+                        while :; do
+                            if tailscale --socket="$socket" status --json 2>/dev/null | tr -d '[:space:]' | grep -q '"BackendState":"Running"'; then
+                                break
+                            fi
+                            sleep 2
+                        done
                         tailscale --socket="$socket" serve --bg --yes \
                             --tcp="${ORCA_SERVE_PORT:-6768}" "tcp://127.0.0.1:${ORCA_SERVE_PORT:-6768}"
                         tailscale --socket="$socket" status || true
                 user: "0"
-                env: [SANDBOX_NAME, ORCA_SERVE_PORT]
+                env: [ORCA_SERVE_PORT]
                 background: true
-                description: Print a one-time login URL, join the tailnet interactively and publish the Orca port
+                description: Wait for worker-driven login and publish the Orca port
