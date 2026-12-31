@@ -82,8 +82,10 @@ limit Orca host APIs, not files, processes or network.
    automatic Tailscale status. Invalid Docker credentials are rejected before
    saving; invalid Tailscale credentials surface on the first real join call.
 2. **List:** the panel shows existing cloud sandboxes without re-entering the PAT.
-3. **Create:** use `docker.io/antonswebfabrik/base-set:0.2.0` plus any workflow
-   kits, enter a name, and press Create. Creation is asynchronous; refresh later.
+3. **Create:** for a plain-shell smoke test, use the default
+   `docker.io/sbx/shell:1.0.0`. For the full Orca/Tailscale setup, run the kit
+   publishing workflow first, then use `docker.io/antonswebfabrik/base-set:0.2.0`
+   plus any workflow kits. Creation is asynchronous; refresh later.
 4. **Automatic Tailscale:** no browser prompt appears. The panel reports the
    connection and the node appears in the Tailscale admin console as `tag:sandbox`.
 5. **Inside the sandbox** (Docker console terminal, or `sbx --cloud exec` for
