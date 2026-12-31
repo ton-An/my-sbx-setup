@@ -39,6 +39,6 @@ declare module "orca" {
     "sbx.dockerLoginRequired": { reason?: string };
     "sbx.tailscaleLogin": { url: string; sandboxId: string };
     "sbx.tailscaleConnected": { sandboxId: string };
-    "sbx.tailscaleError": { sandboxId: string; message: string };
+    "sbx.operationError": { sandboxId: string; message: string };
   }
 }

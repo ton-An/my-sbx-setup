@@ -10,14 +10,14 @@
     "orca": ">=1.4.246"
   },
   "pluginApi": 1,
-  "main": "worker/main.ts",
+  "main": "dist/worker.mjs",
   "contributes": {
     "panels": [
       {
         "id": "sbx",
         "title": "SBX Orca",
         "icon": "cloud",
-        "entry": "src/panel.tsx",
+        "entry": "dist/panel.mjs",
         "ui": "components"
       }
     ]

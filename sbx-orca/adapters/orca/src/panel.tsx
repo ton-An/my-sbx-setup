@@ -63,7 +63,7 @@ async function run<K extends keyof PluginRequests>(
   set(busy, true);
   set(error, null);
   try {
-    await plugin.request(request, input);
+    await plugin.request(request, input, { timeoutMs: 120000 });
     return true;
   } catch (cause) {
     set(error, message(cause));
@@ -135,7 +135,7 @@ export function setup(ctx: PanelContext): void {
       set(tailscaleConnected, sandboxId);
       set(tailscaleLogin, null);
     }),
-    plugin.on("sbx.tailscaleError", ({ message: reason }) => set(error, reason)),
+    plugin.on("sbx.operationError", ({ message: reason }) => set(error, reason)),
   );
   void (async () => {
     await loadAuthStatus();
