@@ -10733,9 +10733,6 @@ var SbxClient = class {
   constructor(tokenSource) {
     this.client = Client.cloud({ tokenSource });
   }
-  preview(kitRefs, signal) {
-    return this.client.kits.resolve({ kits: kitRefs }, { signal });
-  }
   async beginCreate(input, signal) {
     const options = {
       displayName: input.name,
@@ -10832,22 +10829,27 @@ async function requestTailscaleToken(credentials, signal) {
     expiresAt: tokenExpiry(data.access_token, data.expires_in)
   };
 }
-function usesTailscale(composition, kitRefs) {
-  const resolved = JSON.stringify(composition);
-  return resolved.includes("tailscaled") || resolved.includes("/tailscale:") || kitRefs.some((kit) => kit.ref.includes("/tailscale:"));
-}
 var TailscaleService = class {
   constructor(options) {
     this.options = options;
   }
   options;
   cached;
-  async configure(client2, id, name, composition, kitRefs, signal) {
-    if (!usesTailscale(composition, kitRefs)) {
+  async configure(client2, id, name, signal) {
+    const installed = await client2.exec(id, [
+      "sh",
+      "-c",
+      "command -v tailscale >/dev/null 2>&1"
+    ], signal);
+    if (installed.exitCode !== 0) {
+      return;
+    }
+    const status = await this.waitForTailscale(client2, id, signal);
+    if (/"BackendState"\s*:\s*"Running"/.test(status)) {
+      this.options.events.onConnected(id);
       return;
     }
     const credentials = await this.options.credentials();
-    await this.waitForTailscale(client2, id, signal);
     const hostname = sanitizeHostname(name);
     const upArgs = [
       "tailscale",
@@ -10861,7 +10863,8 @@ var TailscaleService = class {
       const authKey = await this.mintAuthKey(credentials, name, signal);
       const result2 = await client2.exec(id, [...upArgs, `--auth-key=${authKey}`], signal);
       if (result2.exitCode !== 0) {
-        throw new Error("Tailscale automatic login failed");
+        const detail = `${result2.stderr}${result2.stdout}`.replaceAll(authKey, "<redacted>").trim();
+        throw new Error(`Tailscale automatic login failed (exit ${result2.exitCode})${detail ? `: ${detail}` : ""}`);
       }
       this.options.events.onConnected(id);
       return;
@@ -10932,7 +10935,7 @@ var TailscaleService = class {
           "--json"
         ], signal);
         if (result.exitCode === 0) {
-          return;
+          return result.stdout;
         }
       } catch (cause) {
         signal.throwIfAborted();
@@ -11113,7 +11116,6 @@ async function activate(orca) {
     const clean = name.trim();
     const kits = kitRefs.map((ref) => ({ ref: ref.trim() }));
     const client2 = getDocker();
-    const composition = await client2.preview(kits, signal);
     const operation = await client2.beginCreate({
       name: clean,
       kitRefs: kits,
@@ -11122,14 +11124,7 @@ async function activate(orca) {
     const id = operation.id;
     inBackground(id, async (backgroundSignal) => {
       await operation.wait(backgroundSignal);
-      await getTailscale().configure(
-        client2,
-        id,
-        clean,
-        composition,
-        kits,
-        backgroundSignal
-      );
+      await getTailscale().configure(client2, id, clean, backgroundSignal);
       await refresh(backgroundSignal);
     });
     await refresh(signal);
@@ -11137,9 +11132,16 @@ async function activate(orca) {
   });
   orca.panels.handle("sbx.start", async ({ id }, { signal }) => {
     const sandboxId = id;
-    const operation = await getDocker().beginStart(sandboxId, signal);
+    const client2 = getDocker();
+    const operation = await client2.beginStart(sandboxId, signal);
     inBackground(sandboxId, async (backgroundSignal) => {
-      await operation.wait(backgroundSignal);
+      const sandbox = await operation.wait(backgroundSignal);
+      await getTailscale().configure(
+        client2,
+        sandboxId,
+        sandbox.displayName ?? sandboxId,
+        backgroundSignal
+      );
       await refresh(backgroundSignal);
     });
     await refresh(signal);

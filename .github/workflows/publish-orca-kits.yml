@@ -31,5 +31,5 @@ jobs:
                           -t "$HUB/$kit:$version" -t "$HUB/$kit:${GITHUB_SHA::7}"
                   }
                   push orca-server 0.1.0
-                  push tailscale 3.1.0
-                  push base-set 0.2.0
+                  push tailscale 3.1.1
+                  push base-set 0.2.1

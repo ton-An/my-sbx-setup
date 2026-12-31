@@ -1,10 +1,8 @@
-import type { KitComposition } from "@docker/sandbox-sdk";
 import { setTimeout as sleep } from "node:timers/promises";
 import { timeoutSignal } from "./async.js";
 import { DockerAuthError, tokenExpiry } from "./auth.js";
 import type { OAuthTokenResponse } from "./auth.js";
 import type { SbxClient } from "./client.js";
-import type { KitRef } from "./kits.js";
 import { sanitizeHostname } from "./names.js";
 
 const TAILSCALE_API = "https://api.tailscale.com/api/v2";
@@ -56,16 +54,6 @@ async function requestTailscaleToken(
   };
 }
 
-function usesTailscale(
-  composition: KitComposition,
-  kitRefs: readonly KitRef[],
-): boolean {
-  const resolved = JSON.stringify(composition);
-  return resolved.includes("tailscaled")
-    || resolved.includes("/tailscale:")
-    || kitRefs.some((kit) => kit.ref.includes("/tailscale:"));
-}
-
 export class TailscaleService {
   private cached: CachedToken | undefined;
 
@@ -75,15 +63,22 @@ export class TailscaleService {
     client: SbxClient,
     id: string,
     name: string,
-    composition: KitComposition,
-    kitRefs: readonly KitRef[],
     signal: AbortSignal,
   ): Promise<void> {
-    if (!usesTailscale(composition, kitRefs)) {
+    const installed = await client.exec(id, [
+      "sh",
+      "-c",
+      "command -v tailscale >/dev/null 2>&1",
+    ], signal);
+    if (installed.exitCode !== 0) {
+      return;
+    }
+    const status = await this.waitForTailscale(client, id, signal);
+    if (/"BackendState"\s*:\s*"Running"/.test(status)) {
+      this.options.events.onConnected(id);
       return;
     }
     const credentials = await this.options.credentials();
-    await this.waitForTailscale(client, id, signal);
     const hostname = sanitizeHostname(name);
     const upArgs = [
       "tailscale",
@@ -97,7 +92,8 @@ export class TailscaleService {
       const authKey = await this.mintAuthKey(credentials, name, signal);
       const result = await client.exec(id, [...upArgs, `--auth-key=${authKey}`], signal);
       if (result.exitCode !== 0) {
-        throw new Error("Tailscale automatic login failed");
+        const detail = `${result.stderr}${result.stdout}`.replaceAll(authKey, "<redacted>").trim();
+        throw new Error(`Tailscale automatic login failed (exit ${result.exitCode})${detail ? `: ${detail}` : ""}`);
       }
       this.options.events.onConnected(id);
       return;
@@ -178,7 +174,7 @@ export class TailscaleService {
     client: SbxClient,
     id: string,
     signal: AbortSignal,
-  ): Promise<void> {
+  ): Promise<string> {
     for (let attempt = 0; attempt < 60; attempt += 1) {
       try {
         const result = await client.exec(id, [
@@ -188,7 +184,7 @@ export class TailscaleService {
           "--json",
         ], signal);
         if (result.exitCode === 0) {
-          return;
+          return result.stdout;
         }
       } catch (cause) {
         signal.throwIfAborted();

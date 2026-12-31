@@ -187,7 +187,6 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     const clean = name.trim();
     const kits: KitRef[] = kitRefs.map((ref) => ({ ref: ref.trim() }));
     const client = getDocker();
-    const composition = await client.preview(kits, signal);
     const operation = await client.beginCreate({
       name: clean,
       kitRefs: kits,
@@ -196,14 +195,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     const id = operation.id;
     inBackground(id, async (backgroundSignal) => {
       await operation.wait(backgroundSignal);
-      await getTailscale().configure(
-        client,
-        id,
-        clean,
-        composition,
-        kits,
-        backgroundSignal,
-      );
+      await getTailscale().configure(client, id, clean, backgroundSignal);
       await refresh(backgroundSignal);
     });
     await refresh(signal);
@@ -212,9 +204,16 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
 
   orca.panels.handle("sbx.start", async ({ id }, { signal }) => {
     const sandboxId = id;
-    const operation = await getDocker().beginStart(sandboxId, signal);
+    const client = getDocker();
+    const operation = await client.beginStart(sandboxId, signal);
     inBackground(sandboxId, async (backgroundSignal) => {
-      await operation.wait(backgroundSignal);
+      const sandbox = await operation.wait(backgroundSignal);
+      await getTailscale().configure(
+        client,
+        sandboxId,
+        sandbox.displayName ?? sandboxId,
+        backgroundSignal,
+      );
       await refresh(backgroundSignal);
     });
     await refresh(signal);

@@ -2,7 +2,6 @@ import { Client } from "@docker/sandbox-sdk";
 import { setTimeout as sleep } from "node:timers/promises";
 import type {
   CreateOptions,
-  KitComposition,
   Operation,
   Sandbox,
   TokenSource,
@@ -60,10 +59,6 @@ export class SbxClient {
 
   constructor(tokenSource: TokenSource) {
     this.client = Client.cloud({ tokenSource });
-  }
-
-  preview(kitRefs: readonly KitRef[], signal?: AbortSignal): Promise<KitComposition> {
-    return this.client.kits.resolve({ kits: kitRefs }, { signal });
   }
 
   async beginCreate(

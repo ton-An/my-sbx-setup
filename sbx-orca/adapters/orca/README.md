@@ -33,8 +33,9 @@ panel requests. Esbuild bundles the core, SDK and panel into the committed
   tokens are also short-lived and memory-only. **Clear saved login** deletes
   both long-lived secrets and discards both clients.
 - For each sandbox, the core mints a **single-use, ephemeral, pre-approved,
-  `tag:sandbox` auth key**. After creation it runs `tailscale up` through the
-  SDK process API with the key as one argv value. The key is not put in plugin
+  `tag:sandbox` auth key**. After creation or start it probes for Tailscale and
+  runs `tailscale up` through the SDK process API with the key as one argv value
+  when the node is not already running. The key is not put in plugin
   storage, ordinary settings, or sandbox environment metadata, and Tailscale
   revokes it after use. The long-lived OAuth secret never enters the sandbox.
 - If Tailscale OAuth is not configured, the one-time browser login link remains
@@ -43,7 +44,8 @@ panel requests. Esbuild bundles the core, SDK and panel into the committed
   `orca.storage`. TTL defaults to 3600 seconds (one hour). Persistent atoms and
   `derived` provide panel state; no custom state files or external library.
 - Create/start/stop/delete return after the SDK accepts the operation. The
-  worker waits in the background and refreshes the panel on completion.
+  worker waits in the background, runs Tailscale setup after create and start,
+  and refreshes the panel on completion.
 
 ## Files
 
@@ -84,7 +86,7 @@ limit Orca host APIs, not files, processes or network.
 2. **List:** the panel shows existing cloud sandboxes without re-entering the PAT.
 3. **Create:** for a plain-shell smoke test, use the default
    `docker.io/sbx/shell:1.0.0`. For the full Orca/Tailscale setup, run the kit
-   publishing workflow first, then use `docker.io/antonswebfabrik/base-set:0.2.0`
+   publishing workflow first, then use `docker.io/antonswebfabrik/base-set:0.2.1`
    plus any workflow kits. Creation is asynchronous; refresh later.
 4. **Automatic Tailscale:** no browser prompt appears. The panel reports the
    connection and the node appears in the Tailscale admin console as `tag:sandbox`.

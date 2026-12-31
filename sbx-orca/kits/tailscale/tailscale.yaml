@@ -4,7 +4,7 @@ schemaVersion: "3"
 kind: mixin
 displayName: tailscale
 description: Tailscale userspace node with worker-driven login and TCP serve for Orca
-version: "3.1.0"
+version: "3.1.1"
 
 args:
   port:
@@ -22,10 +22,9 @@ capabilities:
                   - "pkgs.tailscale.com"
           runtime:
               allow:
-                  - "login.tailscale.com"
-                  - "controlplane.tailscale.com"
-                  - "*.derp.tailscale.com"
-                  - "derp.tailscale.com"
+                  - "tailscale.com"
+                  - "*.tailscale.com"
+                  - "*.tailscale.io"
 
     - type: com.docker.sandbox/lifecycle@1
       config:
