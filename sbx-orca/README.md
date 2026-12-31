@@ -13,7 +13,7 @@ in the repo, settings, or plaintext files.
 | `adapters/orca/` | Thin Orca adapter: panel, secret/storage integration and worker handlers |
 | `adapters/orca/dist/` | Committed runnable worker/panel bundles and third-party notices; generated, do not edit |
 | `scripts/build.mjs` | Reproducible esbuild build for both plugin entries |
-| `kits/` | v3 kits: `tailscale` (v3.1.1, automatic or manual join), `orca-server`, `base-set` |
+| `kits/` | v3 kits: `tailscale` (v3.1.2, automatic or manual join), `orca-server`, `base-set` |
 
 ## Develop
 
@@ -58,4 +58,4 @@ currently does not declare a license.
 - Pairing is manual in v1; API-driven pairing automation is planned.
 - `kits/orca-server` runtime egress hosts are provisional until confirmed from policy logs.
 - The default `docker.io/sbx/shell:1.0.0` workload is published for linux/amd64 and linux/arm64 and works for a plain-shell smoke test. Existing panels with the former invalid `docker.io/docker/sbx-kit-shell:1.0.0` value are migrated automatically.
-- The refs under `docker.io/antonswebfabrik/` are **publish targets** for the full Orca/Tailscale setup. Run `.github/workflows/publish-orca-kits.yml` through workflow dispatch to push `orca-server:0.1.0`, `tailscale:3.1.1`, then `base-set:0.2.1` to Docker Hub before using `base-set`. Kit and secret changes require sandbox recreation. TTL defaults to 3600 seconds; expired sandboxes stop so they can be resumed.
+- The refs under `docker.io/antonswebfabrik/` are **publish targets** for the full Orca/Tailscale setup. Run `.github/workflows/publish-orca-kits.yml` through workflow dispatch to push `orca-server:0.1.0`, `tailscale:3.1.2`, then `base-set:0.2.2` to Docker Hub before using `base-set`. Kit and secret changes require sandbox recreation. TTL defaults to 3600 seconds; expired sandboxes stop so they can be resumed.

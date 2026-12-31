@@ -4,7 +4,7 @@ schemaVersion: "3"
 kind: mixin
 displayName: tailscale
 description: Tailscale userspace node with worker-driven login and TCP serve for Orca
-version: "3.1.1"
+version: "3.1.2"
 
 args:
   port:
@@ -20,6 +20,8 @@ capabilities:
               allow:
                   - "tailscale.com"
                   - "pkgs.tailscale.com"
+                  - "deb.debian.org"
+                  - "dhi.io"
           runtime:
               allow:
                   - "tailscale.com"
