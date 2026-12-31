@@ -3871,53 +3871,13 @@ var DockerAuthError = class extends Error {
     this.name = "DockerAuthError";
   }
 };
-function jwtExpiry(token) {
-  const parts = token.split(".");
-  if (parts.length !== 3) {
-    return void 0;
-  }
-  let payload;
-  try {
-    payload = JSON.parse(Buffer.from(parts[1] ?? "", "base64url").toString("utf8"));
-  } catch {
-    throw new Error("Authentication returned a malformed JWT");
-  }
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    throw new Error("Authentication returned a malformed JWT");
-  }
-  const exp = payload.exp;
-  if (exp === void 0) {
-    return void 0;
-  }
-  if (typeof exp !== "number" || !Number.isFinite(exp)) {
-    throw new Error("Authentication returned an invalid JWT expiry");
-  }
-  const expiry = new Date(exp * 1e3);
-  if (!Number.isFinite(expiry.getTime()) || expiry.getTime() <= Date.now()) {
-    throw new Error("Authentication returned an expired token");
-  }
-  return expiry;
-}
 function tokenExpiry(token, expiresIn) {
-  const expiry = jwtExpiry(token);
-  if (expiry) {
-    return expiry;
+  const payload = token.split(".")[1];
+  if (!payload) {
+    return new Date(Date.now() + expiresIn * 1e3);
   }
-  const seconds = Number(expiresIn);
-  if (Number.isFinite(seconds) && seconds > 0) {
-    const fallback = new Date(Date.now() + seconds * 1e3);
-    if (Number.isFinite(fallback.getTime())) {
-      return fallback;
-    }
-  }
-  throw new Error("Authentication response did not include a valid token expiry");
-}
-async function jsonObject(response) {
-  const data = await response.json();
-  if (!data || typeof data !== "object" || Array.isArray(data)) {
-    throw new Error("Authentication returned an invalid response");
-  }
-  return data;
+  const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  return new Date(claims.exp * 1e3);
 }
 async function exchangeDockerToken(credentials, signal) {
   signal?.throwIfAborted();
@@ -3930,10 +3890,7 @@ async function exchangeDockerToken(credentials, signal) {
   if (!response.ok) {
     throw new Error(`Docker token exchange failed: HTTP ${response.status}`);
   }
-  const data = await jsonObject(response);
-  if (typeof data.access_token !== "string" || !data.access_token) {
-    throw new Error("Docker token exchange returned no access token");
-  }
+  const data = await response.json();
   return {
     value: data.access_token,
     expiry: tokenExpiry(data.access_token, data.expires_in)
@@ -10780,25 +10737,10 @@ var SbxClient = class {
     return this.client.kits.resolve({ kits: kitRefs }, { signal });
   }
   async beginCreate(input, signal) {
-    const name = input.name.trim();
-    const ttlSeconds = input.ttlSeconds ?? 3600;
-    const kits = input.kitRefs.map((kit) => ({
-      ref: kit.ref.trim(),
-      ...kit.args ? { args: kit.args } : {}
-    }));
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) {
-      throw new Error("Name must be 1-64 characters: letters, digits, _ or -");
-    }
-    if (kits.length === 0 || kits.some((kit) => !kit.ref)) {
-      throw new Error("Add at least one valid kit reference, base workload first");
-    }
-    if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds <= 0) {
-      throw new Error("TTL must be a positive integer in seconds");
-    }
     const options = {
-      displayName: name,
-      kits,
-      timeoutSeconds: ttlSeconds,
+      displayName: input.name,
+      kits: input.kitRefs,
+      timeoutSeconds: input.ttlSeconds ?? 3600,
       onTimeout: "stop"
     };
     const operation = await this.client.sandboxes.beginCreate({ ...options, signal });
@@ -10822,18 +10764,11 @@ var SbxClient = class {
     return operationView(operation, sandboxResult);
   }
   async beginDelete(id, signal) {
-    const clean = id.trim();
-    if (!clean) {
-      throw new Error("A sandbox ID is required");
-    }
-    const operation = await this.client.sandboxes.beginDelete(clean, { signal });
+    const operation = await this.client.sandboxes.beginDelete(id, { signal });
     return operationView(operation, () => void 0);
   }
   async exec(id, cmd, signal) {
     const [file, ...args] = cmd;
-    if (!file) {
-      throw new Error("A sandbox command is required");
-    }
     const sandbox = await this.get(id, signal);
     const execSignal = timeoutSignal(signal, 6e4);
     const process2 = await sandbox.command(file, ...args).start({ user: "0", signal: execSignal });
@@ -10857,11 +10792,7 @@ var SbxClient = class {
     throw new Error("Sandbox command timed out");
   }
   get(id, signal) {
-    const clean = id.trim();
-    if (!clean) {
-      throw new Error("A sandbox ID is required");
-    }
-    return this.client.sandboxes.get(clean, { signal });
+    return this.client.sandboxes.get(id, { signal });
   }
 };
 
@@ -10880,13 +10811,6 @@ function sanitizeHostname(name, fallback = "sandbox") {
 // src/tailscale.ts
 var TAILSCALE_API = "https://api.tailscale.com/api/v2";
 var TAILSCALE_SOCKET = "/var/run/tailscale/tailscaled.sock";
-async function jsonObject2(response) {
-  const data = await response.json();
-  if (!data || typeof data !== "object" || Array.isArray(data)) {
-    throw new Error("Tailscale returned an invalid response");
-  }
-  return data;
-}
 async function requestTailscaleToken(credentials, signal) {
   signal?.throwIfAborted();
   const response = await fetch(`${TAILSCALE_API}/oauth/token`, {
@@ -10902,10 +10826,7 @@ async function requestTailscaleToken(credentials, signal) {
   if (!response.ok) {
     throw new Error(`Tailscale token exchange failed: HTTP ${response.status}`);
   }
-  const data = await jsonObject2(response);
-  if (typeof data.access_token !== "string" || !data.access_token) {
-    throw new Error("Tailscale token exchange returned no access token");
-  }
+  const data = await response.json();
   return {
     value: data.access_token,
     expiresAt: tokenExpiry(data.access_token, data.expires_in)
@@ -10977,7 +10898,7 @@ var TailscaleService = class {
     if (!response.ok) {
       throw new Error(`Tailscale API request failed: HTTP ${response.status}`);
     }
-    return jsonObject2(response);
+    return response.json();
   }
   async mintAuthKey(credentials, name, signal) {
     const data = await this.api(
@@ -10999,9 +10920,6 @@ var TailscaleService = class {
       },
       signal
     );
-    if (typeof data.key !== "string" || !data.key) {
-      throw new Error("Tailscale returned no auth key");
-    }
     return data.key;
   }
   async waitForTailscale(client2, id, signal) {
@@ -11066,12 +10984,11 @@ async function activate(orca) {
     }
   };
   const readAuthConfig = async () => {
-    const stored = await orca.storage.get(AUTH_CONFIG_KEY);
-    const record = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+    const record = await orca.storage.get(AUTH_CONFIG_KEY);
     return {
-      dockerUsername: String(record.dockerUsername ?? ""),
-      tailnet: String(record.tailnet ?? "-") || "-",
-      tailscaleClientId: String(record.tailscaleClientId ?? "")
+      dockerUsername: record?.dockerUsername ?? "",
+      tailnet: record?.tailnet || "-",
+      tailscaleClientId: record?.tailscaleClientId ?? ""
     };
   };
   const readDockerCredentials = async () => {
@@ -11134,7 +11051,7 @@ async function activate(orca) {
     }
     orca.panels.post("sbx.operationError", {
       sandboxId,
-      message: cause instanceof Error ? cause.message : String(cause)
+      message: String(cause)
     });
   };
   const inBackground = (sandboxId, work) => {
@@ -11155,12 +11072,12 @@ async function activate(orca) {
     }
     const previous = await readAuthConfig();
     const config = {
-      dockerUsername: String(dockerUsername ?? "").trim() || previous.dockerUsername,
-      tailnet: String(tailnet ?? "").trim() || previous.tailnet || "-",
-      tailscaleClientId: String(tailscaleClientId ?? "").trim() || previous.tailscaleClientId
+      dockerUsername: dockerUsername.trim() || previous.dockerUsername,
+      tailnet: tailnet.trim() || previous.tailnet || "-",
+      tailscaleClientId: tailscaleClientId.trim() || previous.tailscaleClientId
     };
-    const pat = String(dockerPat ?? "").trim() || await orca.secrets.get(DOCKER_PAT_KEY);
-    const clientSecret = String(tailscaleClientSecret ?? "").trim() || await orca.secrets.get(TAILSCALE_SECRET_KEY);
+    const pat = dockerPat.trim() || await orca.secrets.get(DOCKER_PAT_KEY);
+    const clientSecret = tailscaleClientSecret.trim() || await orca.secrets.get(TAILSCALE_SECRET_KEY);
     if (!config.dockerUsername || !pat) {
       throw new Error("Docker username and PAT are required");
     }
@@ -11193,14 +11110,14 @@ async function activate(orca) {
     return { ok: true };
   });
   orca.panels.handle("sbx.create", async ({ name, kitRefs, ttlSeconds }, { signal }) => {
-    const clean = String(name ?? "").trim();
-    const kits = (Array.isArray(kitRefs) ? kitRefs : []).map((ref) => ({ ref: String(ref).trim() })).filter((kit) => kit.ref.length > 0);
+    const clean = name.trim();
+    const kits = kitRefs.map((ref) => ({ ref: ref.trim() }));
     const client2 = getDocker();
     const composition = await client2.preview(kits, signal);
     const operation = await client2.beginCreate({
       name: clean,
       kitRefs: kits,
-      ttlSeconds: Number(ttlSeconds ?? 3600)
+      ttlSeconds
     }, signal);
     const id = operation.id;
     inBackground(id, async (backgroundSignal) => {
@@ -11219,7 +11136,7 @@ async function activate(orca) {
     return { ok: true };
   });
   orca.panels.handle("sbx.start", async ({ id }, { signal }) => {
-    const sandboxId = String(id ?? "");
+    const sandboxId = id;
     const operation = await getDocker().beginStart(sandboxId, signal);
     inBackground(sandboxId, async (backgroundSignal) => {
       await operation.wait(backgroundSignal);
@@ -11229,7 +11146,7 @@ async function activate(orca) {
     return { ok: true };
   });
   orca.panels.handle("sbx.stop", async ({ id }, { signal }) => {
-    const sandboxId = String(id ?? "");
+    const sandboxId = id;
     const operation = await getDocker().beginStop(sandboxId, signal);
     inBackground(sandboxId, async (backgroundSignal) => {
       await operation.wait(backgroundSignal);
@@ -11239,7 +11156,7 @@ async function activate(orca) {
     return { ok: true };
   });
   orca.panels.handle("sbx.remove", async ({ id }, { signal }) => {
-    const sandboxId = String(id ?? "");
+    const sandboxId = id;
     const operation = await getDocker().beginDelete(sandboxId, signal);
     inBackground(sandboxId, async (backgroundSignal) => {
       await operation.wait(backgroundSignal);

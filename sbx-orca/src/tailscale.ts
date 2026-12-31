@@ -2,6 +2,7 @@ import type { KitComposition } from "@docker/sandbox-sdk";
 import { setTimeout as sleep } from "node:timers/promises";
 import { timeoutSignal } from "./async.js";
 import { DockerAuthError, tokenExpiry } from "./auth.js";
+import type { OAuthTokenResponse } from "./auth.js";
 import type { SbxClient } from "./client.js";
 import type { KitRef } from "./kits.js";
 import { sanitizeHostname } from "./names.js";
@@ -30,14 +31,6 @@ interface TailscaleServiceOptions {
   events: TailscaleEvents;
 }
 
-async function jsonObject(response: Response): Promise<Record<string, unknown>> {
-  const data: unknown = await response.json();
-  if (!data || typeof data !== "object" || Array.isArray(data)) {
-    throw new Error("Tailscale returned an invalid response");
-  }
-  return data as Record<string, unknown>;
-}
-
 async function requestTailscaleToken(
   credentials: TailscaleCredentials,
   signal?: AbortSignal,
@@ -56,10 +49,7 @@ async function requestTailscaleToken(
   if (!response.ok) {
     throw new Error(`Tailscale token exchange failed: HTTP ${response.status}`);
   }
-  const data = await jsonObject(response);
-  if (typeof data.access_token !== "string" || !data.access_token) {
-    throw new Error("Tailscale token exchange returned no access token");
-  }
+  const data = await response.json() as OAuthTokenResponse;
   return {
     value: data.access_token,
     expiresAt: tokenExpiry(data.access_token, data.expires_in),
@@ -102,7 +92,7 @@ export class TailscaleService {
       `--hostname=${hostname}`,
       "--accept-dns=false",
       "--netfilter-mode=off",
-    ];
+    ] as const;
     if (credentials) {
       const authKey = await this.mintAuthKey(credentials, name, signal);
       const result = await client.exec(id, [...upArgs, `--auth-key=${authKey}`], signal);
@@ -131,12 +121,12 @@ export class TailscaleService {
     return this.cached.value;
   }
 
-  private async api(
+  private async api<T>(
     credentials: TailscaleCredentials,
     path: string,
     body: unknown,
     signal: AbortSignal,
-  ): Promise<Record<string, unknown>> {
+  ): Promise<T> {
     const send = async (): Promise<Response> => fetch(`${TAILSCALE_API}${path}`, {
       method: "POST",
       headers: {
@@ -154,7 +144,7 @@ export class TailscaleService {
     if (!response.ok) {
       throw new Error(`Tailscale API request failed: HTTP ${response.status}`);
     }
-    return jsonObject(response);
+    return response.json() as Promise<T>;
   }
 
   private async mintAuthKey(
@@ -162,7 +152,7 @@ export class TailscaleService {
     name: string,
     signal: AbortSignal,
   ): Promise<string> {
-    const data = await this.api(
+    const data = await this.api<{ key: string }>(
       credentials,
       `/tailnet/${encodeURIComponent(credentials.tailnet || "-")}/keys`,
       {
@@ -181,9 +171,6 @@ export class TailscaleService {
       },
       signal,
     );
-    if (typeof data.key !== "string" || !data.key) {
-      throw new Error("Tailscale returned no auth key");
-    }
     return data.key;
   }
 

@@ -70,25 +70,10 @@ export class SbxClient {
     input: CreateSbxSandboxInput,
     signal?: AbortSignal,
   ): Promise<SbxOperation<SbxSandbox>> {
-    const name = input.name.trim();
-    const ttlSeconds = input.ttlSeconds ?? 3600;
-    const kits = input.kitRefs.map((kit) => ({
-      ref: kit.ref.trim(),
-      ...(kit.args ? { args: kit.args } : {}),
-    }));
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(name)) {
-      throw new Error("Name must be 1-64 characters: letters, digits, _ or -");
-    }
-    if (kits.length === 0 || kits.some((kit) => !kit.ref)) {
-      throw new Error("Add at least one valid kit reference, base workload first");
-    }
-    if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds <= 0) {
-      throw new Error("TTL must be a positive integer in seconds");
-    }
     const options: CreateOptions = {
-      displayName: name,
-      kits,
-      timeoutSeconds: ttlSeconds,
+      displayName: input.name,
+      kits: input.kitRefs,
+      timeoutSeconds: input.ttlSeconds ?? 3600,
       onTimeout: "stop",
     };
     const operation = await this.client.sandboxes.beginCreate({ ...options, signal });
@@ -116,23 +101,16 @@ export class SbxClient {
   }
 
   async beginDelete(id: string, signal?: AbortSignal): Promise<SbxOperation<void>> {
-    const clean = id.trim();
-    if (!clean) {
-      throw new Error("A sandbox ID is required");
-    }
-    const operation = await this.client.sandboxes.beginDelete(clean, { signal });
+    const operation = await this.client.sandboxes.beginDelete(id, { signal });
     return operationView(operation, () => undefined);
   }
 
   async exec(
     id: string,
-    cmd: readonly string[],
+    cmd: readonly [string, ...string[]],
     signal?: AbortSignal,
   ): Promise<SbxExecResult> {
     const [file, ...args] = cmd;
-    if (!file) {
-      throw new Error("A sandbox command is required");
-    }
     const sandbox = await this.get(id, signal);
     const execSignal = timeoutSignal(signal, 60000);
     const process = await sandbox.command(file, ...args).start({ user: "0", signal: execSignal });
@@ -157,10 +135,6 @@ export class SbxClient {
   }
 
   private get(id: string, signal?: AbortSignal): Promise<Sandbox> {
-    const clean = id.trim();
-    if (!clean) {
-      throw new Error("A sandbox ID is required");
-    }
-    return this.client.sandboxes.get(clean, { signal });
+    return this.client.sandboxes.get(id, { signal });
   }
 }

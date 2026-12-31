@@ -41,10 +41,6 @@ const error = atom<string | null>(null);
 const tailscaleLogin = atom<LoginLink | null>(null);
 const tailscaleConnected = atom<string | null>(null);
 
-function message(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
-}
-
 async function openExternal(url: string): Promise<void> {
   try {
     const result = await shell.openExternal(url);
@@ -66,7 +62,7 @@ async function run<K extends keyof PluginRequests>(
     await plugin.request(request, input, { timeoutMs: 120000 });
     return true;
   } catch (cause) {
-    set(error, message(cause));
+    set(error, String(cause));
     return false;
   } finally {
     set(busy, false);
@@ -81,7 +77,7 @@ async function loadAuthStatus(): Promise<void> {
     set(tailnet, status.tailnet);
     set(tailscaleClientId, status.tailscaleClientId);
   } catch (cause) {
-    set(error, message(cause));
+    set(error, String(cause));
   }
 }
 

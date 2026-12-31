@@ -32,9 +32,6 @@ var busy = atom(false);
 var error = atom(null);
 var tailscaleLogin = atom(null);
 var tailscaleConnected = atom(null);
-function message(cause) {
-  return cause instanceof Error ? cause.message : String(cause);
-}
 async function openExternal(url) {
   try {
     const result = await shell.openExternal(url);
@@ -52,7 +49,7 @@ async function run(request, input) {
     await plugin.request(request, input, { timeoutMs: 12e4 });
     return true;
   } catch (cause) {
-    set(error, message(cause));
+    set(error, String(cause));
     return false;
   } finally {
     set(busy, false);
@@ -66,7 +63,7 @@ async function loadAuthStatus() {
     set(tailnet, status.tailnet);
     set(tailscaleClientId, status.tailscaleClientId);
   } catch (cause) {
-    set(error, message(cause));
+    set(error, String(cause));
   }
 }
 async function saveAuth() {

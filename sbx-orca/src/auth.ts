@@ -8,6 +8,15 @@ export interface DockerCredentials {
   pat: string;
 }
 
+export interface OAuthTokenResponse {
+  access_token: string;
+  expires_in: number;
+}
+
+interface JwtClaims {
+  exp: number;
+}
+
 export class DockerAuthError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
@@ -15,55 +24,13 @@ export class DockerAuthError extends Error {
   }
 }
 
-function jwtExpiry(token: string): Date | undefined {
-  const parts = token.split(".");
-  if (parts.length !== 3) {
-    return undefined;
+export function tokenExpiry(token: string, expiresIn: number): Date {
+  const payload = token.split(".")[1];
+  if (!payload) {
+    return new Date(Date.now() + expiresIn * 1000);
   }
-  let payload: unknown;
-  try {
-    payload = JSON.parse(Buffer.from(parts[1] ?? "", "base64url").toString("utf8"));
-  } catch {
-    throw new Error("Authentication returned a malformed JWT");
-  }
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    throw new Error("Authentication returned a malformed JWT");
-  }
-  const exp = (payload as Record<string, unknown>).exp;
-  if (exp === undefined) {
-    return undefined;
-  }
-  if (typeof exp !== "number" || !Number.isFinite(exp)) {
-    throw new Error("Authentication returned an invalid JWT expiry");
-  }
-  const expiry = new Date(exp * 1000);
-  if (!Number.isFinite(expiry.getTime()) || expiry.getTime() <= Date.now()) {
-    throw new Error("Authentication returned an expired token");
-  }
-  return expiry;
-}
-
-export function tokenExpiry(token: string, expiresIn?: unknown): Date {
-  const expiry = jwtExpiry(token);
-  if (expiry) {
-    return expiry;
-  }
-  const seconds = Number(expiresIn);
-  if (Number.isFinite(seconds) && seconds > 0) {
-    const fallback = new Date(Date.now() + seconds * 1000);
-    if (Number.isFinite(fallback.getTime())) {
-      return fallback;
-    }
-  }
-  throw new Error("Authentication response did not include a valid token expiry");
-}
-
-async function jsonObject(response: Response): Promise<Record<string, unknown>> {
-  const data: unknown = await response.json();
-  if (!data || typeof data !== "object" || Array.isArray(data)) {
-    throw new Error("Authentication returned an invalid response");
-  }
-  return data as Record<string, unknown>;
+  const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as JwtClaims;
+  return new Date(claims.exp * 1000);
 }
 
 export async function exchangeDockerToken(
@@ -80,10 +47,7 @@ export async function exchangeDockerToken(
   if (!response.ok) {
     throw new Error(`Docker token exchange failed: HTTP ${response.status}`);
   }
-  const data = await jsonObject(response);
-  if (typeof data.access_token !== "string" || !data.access_token) {
-    throw new Error("Docker token exchange returned no access token");
-  }
+  const data = await response.json() as OAuthTokenResponse;
   return {
     value: data.access_token,
     expiry: tokenExpiry(data.access_token, data.expires_in),

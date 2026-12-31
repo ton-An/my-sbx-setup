@@ -36,14 +36,11 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   };
 
   const readAuthConfig = async (): Promise<AuthConfig> => {
-    const stored = await orca.storage.get(AUTH_CONFIG_KEY);
-    const record = stored && typeof stored === "object" && !Array.isArray(stored)
-      ? stored as Record<string, unknown>
-      : {};
+    const record = await orca.storage.get(AUTH_CONFIG_KEY) as Partial<AuthConfig> | undefined;
     return {
-      dockerUsername: String(record.dockerUsername ?? ""),
-      tailnet: String(record.tailnet ?? "-") || "-",
-      tailscaleClientId: String(record.tailscaleClientId ?? ""),
+      dockerUsername: record?.dockerUsername ?? "",
+      tailnet: record?.tailnet || "-",
+      tailscaleClientId: record?.tailscaleClientId ?? "",
     };
   };
 
@@ -118,7 +115,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     }
     orca.panels.post("sbx.operationError", {
       sandboxId,
-      message: cause instanceof Error ? cause.message : String(cause),
+      message: String(cause),
     });
   };
 
@@ -145,12 +142,12 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     }
     const previous = await readAuthConfig();
     const config: AuthConfig = {
-      dockerUsername: String(dockerUsername ?? "").trim() || previous.dockerUsername,
-      tailnet: String(tailnet ?? "").trim() || previous.tailnet || "-",
-      tailscaleClientId: String(tailscaleClientId ?? "").trim() || previous.tailscaleClientId,
+      dockerUsername: dockerUsername.trim() || previous.dockerUsername,
+      tailnet: tailnet.trim() || previous.tailnet || "-",
+      tailscaleClientId: tailscaleClientId.trim() || previous.tailscaleClientId,
     };
-    const pat = String(dockerPat ?? "").trim() || await orca.secrets.get(DOCKER_PAT_KEY);
-    const clientSecret = String(tailscaleClientSecret ?? "").trim()
+    const pat = dockerPat.trim() || await orca.secrets.get(DOCKER_PAT_KEY);
+    const clientSecret = tailscaleClientSecret.trim()
       || await orca.secrets.get(TAILSCALE_SECRET_KEY);
     if (!config.dockerUsername || !pat) {
       throw new Error("Docker username and PAT are required");
@@ -187,16 +184,14 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   });
 
   orca.panels.handle("sbx.create", async ({ name, kitRefs, ttlSeconds }, { signal }) => {
-    const clean = String(name ?? "").trim();
-    const kits: KitRef[] = (Array.isArray(kitRefs) ? kitRefs : [])
-      .map((ref) => ({ ref: String(ref).trim() }))
-      .filter((kit) => kit.ref.length > 0);
+    const clean = name.trim();
+    const kits: KitRef[] = kitRefs.map((ref) => ({ ref: ref.trim() }));
     const client = getDocker();
     const composition = await client.preview(kits, signal);
     const operation = await client.beginCreate({
       name: clean,
       kitRefs: kits,
-      ttlSeconds: Number(ttlSeconds ?? 3600),
+      ttlSeconds,
     }, signal);
     const id = operation.id;
     inBackground(id, async (backgroundSignal) => {
@@ -216,7 +211,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   });
 
   orca.panels.handle("sbx.start", async ({ id }, { signal }) => {
-    const sandboxId = String(id ?? "");
+    const sandboxId = id;
     const operation = await getDocker().beginStart(sandboxId, signal);
     inBackground(sandboxId, async (backgroundSignal) => {
       await operation.wait(backgroundSignal);
@@ -227,7 +222,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   });
 
   orca.panels.handle("sbx.stop", async ({ id }, { signal }) => {
-    const sandboxId = String(id ?? "");
+    const sandboxId = id;
     const operation = await getDocker().beginStop(sandboxId, signal);
     inBackground(sandboxId, async (backgroundSignal) => {
       await operation.wait(backgroundSignal);
@@ -238,7 +233,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   });
 
   orca.panels.handle("sbx.remove", async ({ id }, { signal }) => {
-    const sandboxId = String(id ?? "");
+    const sandboxId = id;
     const operation = await getDocker().beginDelete(sandboxId, signal);
     inBackground(sandboxId, async (backgroundSignal) => {
       await operation.wait(backgroundSignal);
