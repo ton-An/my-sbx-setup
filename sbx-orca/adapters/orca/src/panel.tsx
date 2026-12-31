@@ -2,6 +2,7 @@ import {
   atom,
   Badge,
   Button,
+  derived,
   Heading,
   Input,
   plugin,
@@ -14,7 +15,10 @@ import {
 } from "orca";
 import type { SbxSandbox } from "./protocol";
 
-const sandboxes = atom<readonly SbxSandbox[]>([]);
+const sandboxes = atom<readonly SbxSandbox[]>("sandboxes", [], { persist: "storage" });
+const runningCount = derived(
+  () => read(sandboxes).filter((sandbox) => sandbox.status === "running").length,
+);
 const draft = atom("");
 const busy = atom(false);
 const error = atom<string | null>(null);
@@ -27,8 +31,7 @@ async function refresh(): Promise<void> {
   set(busy, true);
   set(error, null);
   try {
-    const { sandboxes: list } = await plugin.request("sbx.list", {});
-    set(sandboxes, list);
+    await plugin.request("sbx.refresh", {});
   } catch (cause) {
     set(error, message(cause));
   } finally {
@@ -46,9 +49,9 @@ async function create(): Promise<void> {
   try {
     await plugin.request("sbx.create", { name });
     set(draft, "");
-    await refresh();
   } catch (cause) {
     set(error, message(cause));
+  } finally {
     set(busy, false);
   }
 }
@@ -58,15 +61,17 @@ async function act(id: string, request: "sbx.start" | "sbx.stop" | "sbx.remove")
   set(error, null);
   try {
     await plugin.request(request, { id });
-    await refresh();
   } catch (cause) {
     set(error, message(cause));
+  } finally {
     set(busy, false);
   }
 }
 
 export function setup(ctx: PanelContext): void {
-  void ctx;
+  ctx.subscriptions.push(
+    plugin.on("sbx.updated", ({ sandboxes: list }) => set(sandboxes, list)),
+  );
   void refresh();
 }
 
@@ -75,9 +80,12 @@ export default function Panel() {
     <Stack gap="md">
       <Row justify="between">
         <Heading>SBX Orca</Heading>
-        <Button variant="ghost" icon="refresh" onPress={() => void refresh()} disabled={read(busy)}>
-          Refresh
-        </Button>
+        <Row gap="xs">
+          <Badge tone="accent">{read(runningCount)} running</Badge>
+          <Button variant="ghost" icon="refresh" onPress={() => void refresh()} disabled={read(busy)}>
+            Refresh
+          </Button>
+        </Row>
       </Row>
       {read(error) ? <Text tone="error">{read(error)}</Text> : null}
       <Row gap="xs">

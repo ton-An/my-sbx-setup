@@ -10,7 +10,7 @@
     "orca": ">=1.4.246"
   },
   "pluginApi": 1,
-  "main": "worker/main.mjs",
+  "main": "worker/main.ts",
   "contributes": {
     "panels": [
       {

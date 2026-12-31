@@ -8,12 +8,24 @@ inside the plugin (Orca plugins ship without `node_modules`).
 
 | Path | What it is |
 |---|---|
-| `orca-plugin.json` | Manifest v2: panel, settings, `storage:own` + `settings:own` capabilities |
-| `worker/main.mjs` | Worker: `sbx.list/create/start/stop/remove` panel handlers, config from settings or env |
-| `worker/docker.mjs` | Docker cloud REST in one isolated module (Hub login → JWT, `/v0/sandboxes`) |
-| `worker/tailscale.mjs` | Ephemeral, single-use, `tag:sandbox` key minting via the Tailscale API |
+| `orca-plugin.json` | Manifest v2: panel, settings, `storage:own` + `settings:own` capabilities; worker entry `worker/main.ts` |
+| `worker/main.ts` | Self-contained TypeScript worker: config, Docker cloud REST, Tailscale key minting, `sbx.*` handlers, state writes |
 | `src/panel.tsx` | Components panel: sandbox list, create form, start/stop/delete buttons |
-| `src/protocol.ts` | Typed panel ↔ worker contract (`PluginRequests`) |
+| `src/protocol.ts` | Typed panel ↔ worker contract (`PluginRequests`, `PluginPanelEvents`) |
+
+## State management
+
+Orca-native, no external library. Panels have no bundler and only `orca` plus
+relative imports load, so zustand/redux/etc. cannot work here. Instead:
+
+- The sandbox list lives in a **persistent atom**:
+  `atom("sandboxes", [], { persist: "storage" })` — reactive in the panel and
+  backed by `orca.storage`, so it survives panel reloads.
+- The worker is the writer: after every list/create/start/stop/remove it writes
+  `orca.storage.set("sandboxes", ...)` and posts `sbx.updated`; the panel
+  subscribes with `plugin.on("sbx.updated", ...)`.
+- Computed state uses `derived` (e.g. the running-count badge).
+- The panel triggers reloads with `plugin.request("sbx.refresh", {})`.
 
 ## Install and develop
 
@@ -31,9 +43,8 @@ descriptions), so secrets do not have to live in Orca's settings storage.
 
 ## Manual verification checklist
 
-This replaces automated spikes; run it on your machine with your credentials.
-
-1. **List:** the panel shows your existing cloud sandboxes (`sbx.list`).
+1. **List:** the panel shows your existing cloud sandboxes (worker refresh →
+   shared storage state → reactive atom).
 2. **Create:** enter a name and press Create. Creation is asynchronous;
    refresh after ~30 seconds. The worker mints a single-use ephemeral key and
    passes it as the `TAILSCALE_AUTH_KEY` launch environment variable.
@@ -56,12 +67,16 @@ This replaces automated spikes; run it on your machine with your credentials.
 
 ## Known v1 limitations
 
-- `worker/docker.mjs` is the only place that knows the REST auth flow
-  (Docker Hub login → JWT) and the request/response shapes. Confirm them
-  against the OpenAPI spec on first run and adjust only that module.
+- The Docker REST code inside `worker/main.ts` (Hub login → JWT, request and
+  response shapes) is isolated in the `token`/`api` helpers. Confirm it against
+  the OpenAPI spec on first run and adjust only those helpers.
 - Create is asynchronous: the panel shows the sandbox after a refresh, not
   instantly.
 - Pairing is manual in v1 (step 5); API-driven pairing automation is planned.
-- The worker is dependency-free fetch code. `src/client.ts` (SDK-based) remains
-  the core for local tooling and future adapters; switching the worker to the
-  SDK depends on npm resolution inside Orca workers, which is unverified.
+- The worker is one self-contained `.ts` module (Orca transpiles `.ts` mains
+  since 1.4.246). Relative imports between worker files are deliberately
+  avoided because their resolution is unverified; panel relative imports are
+  documented and used (`./protocol`).
+- `src/client.ts` (SDK-based) remains the core for local tooling and future
+  adapters; switching the worker to the SDK depends on npm resolution inside
+  Orca workers, which is unverified.
