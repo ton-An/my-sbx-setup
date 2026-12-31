@@ -4,7 +4,7 @@
   "execution": "trusted-worker",
   "id": "sbx-orca",
   "name": "SBX Orca",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Create, start, stop and delete Docker Cloud Sandboxes from Orca. No stored credentials: the Docker token is held in worker memory only, and each sandbox joins Tailscale through a one-time login link shown in the panel.",
   "engines": {
     "orca": ">=1.4.246"
@@ -20,38 +20,11 @@
         "entry": "src/panel.tsx",
         "ui": "components"
       }
-    ],
-    "settings": [
-      {
-        "key": "tailnet",
-        "title": "Tailnet",
-        "description": "For example tail0000.ts.net, or - for the default tailnet. Not a secret; or set TAILNET.",
-        "type": "string",
-        "default": "-"
-      },
-      {
-        "key": "kitRefs",
-        "title": "Kit references",
-        "description": "One per line, base workload first, then orca-server, tailscale and your own workflow kits. Not a secret; or set SBX_KIT_REFS (comma-separated).",
-        "type": "string",
-        "multiline": true,
-        "default": "docker.io/docker/sbx-kit-shell:1.0.0"
-      },
-      {
-        "key": "ttlSeconds",
-        "title": "Sandbox TTL in seconds",
-        "description": "Cloud sandboxes start with a 1 hour deadline; this sets a longer one at creation. Not a secret; or set SBX_TTL_SECONDS.",
-        "type": "string",
-        "default": "21600"
-      }
     ]
   },
   "capabilities": [
     {
       "kind": "storage:own"
-    },
-    {
-      "kind": "settings:own"
     }
   ]
 }

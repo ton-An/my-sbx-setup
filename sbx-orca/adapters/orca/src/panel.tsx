@@ -21,6 +21,7 @@ interface LoginLink {
 }
 
 const sandboxes = atom<readonly SbxSandbox[]>("sandboxes", [], { persist: "storage" });
+const kitRefs = atom("kitRefs", "docker.io/docker/sbx-kit-shell:1.0.0", { persist: "storage" });
 const runningCount = derived(
   () => read(sandboxes).filter((sandbox) => sandbox.status === "running").length,
 );
@@ -63,10 +64,14 @@ async function run(
 
 async function create(): Promise<void> {
   const name = read(draft).trim();
-  if (!name) {
+  const refs = read(kitRefs)
+    .split(/[\n,]/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  if (!name || refs.length === 0) {
     return;
   }
-  if (await run("sbx.create", { name })) {
+  if (await run("sbx.create", { name, kitRefs: refs })) {
     set(draft, "");
   }
 }
@@ -141,6 +146,11 @@ export default function Panel() {
         </Stack>
       ) : null}
       {read(error) ? <Text tone="error">{read(error)}</Text> : null}
+      <Input
+        label="Kit references (comma-separated, base workload first)"
+        value={read(kitRefs)}
+        onChange={(value) => set(kitRefs, value)}
+      />
       <Row gap="xs">
         <Input
           label="Sandbox name"
@@ -150,7 +160,11 @@ export default function Panel() {
           onChange={(value) => set(draft, value)}
           onSubmit={() => void create()}
         />
-        <Button icon="add" onPress={() => void create()} disabled={read(busy) || !read(draft).trim()}>
+        <Button
+          icon="add"
+          onPress={() => void create()}
+          disabled={read(busy) || !read(draft).trim() || !read(kitRefs).trim()}
+        >
           Create
         </Button>
       </Row>
