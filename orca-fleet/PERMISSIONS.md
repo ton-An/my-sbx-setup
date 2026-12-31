@@ -4,7 +4,7 @@ Least privilege at every layer; everything revokable.
 
 | Component | Needs | Scope and limits |
 |---|---|---|
-| Orca plugin (laptop) | One-time full-access install approval, bound to exact file bytes and re-checked before every worker start | Capabilities: `storage:own` (fleet state), `settings:own`, `notifications:show` (pairing links, status), `workspace:read` (optional, current project). The worker runs as the user with network access |
+| Orca plugin (laptop) | One-time full-access install approval, bound to exact file bytes and re-checked before every worker start | Capabilities: `storage:own` (fleet state), `settings:own` (credentials and kit refs). The worker runs as the user with network access |
 | Docker cloud API | Docker account with a Sandboxes plan and the Agentic Platform subscription enabled for API/SDK use | Auth via Docker Hub username + PAT (`Client.cloud({ username, pat })`), stored on the laptop only. Account quotas apply. PAT revokable |
 | Tailscale API | OAuth client with the `auth_keys` scope | Locked to `tag:sandbox`: it can only mint keys for that tag. Client secret stored on the laptop, revokable |
 | Tailscale keys | Ephemeral, single-use, pre-authorized, tagged | Minted per sandbox. Node ACLs: your devices may reach `tag:sandbox` nodes on tcp 6768 only; sandbox nodes get no outbound to your other devices and no exit node. Ephemeral nodes leave the tailnet automatically when the sandbox dies |

@@ -10,10 +10,13 @@ no manager host, no custom webpage.
 
 ## Locked decisions
 
-1. **Control plane:** Docker Sandboxes cloud API only, via the official
-   `@docker/sandbox-sdk` TypeScript SDK (`Client.cloud({ username, pat })`).
-   `sandbox-core` is a thin wrapper: config, kit refs, state, key minting.
-   The API is experimental, so the wrapper is the only place that knows its shape.
+1. **Control plane:** Docker Sandboxes cloud API only. `sandbox-core` wraps the
+   official `@docker/sandbox-sdk` TypeScript SDK (`Client.cloud({ username, pat })`)
+   for local tooling and future adapters. The Orca worker uses a small
+   dependency-free fetch client (`adapters/orca/worker/docker.mjs`) because
+   plugins ship without `node_modules`; that module is the only place the
+   worker knows the REST shape. The API is experimental, so both wrappers
+   isolate the churn.
 2. **Data plane:** Tailscale, kept. sbx cloud rejects the privileged capability,
    so no TUN device: `tailscaled --tun=userspace-networking`, inbound via
    `tailscale serve` TCP forwarding to orcad's loopback port (6768).
@@ -50,10 +53,13 @@ no manager host, no custom webpage.
 
 ## Phases
 
-0. Spike (scripts 01-04): prove kit composition, auto-join, orcad boot,
-   pairing and resume against the real cloud.
-1. `sandbox-core` hardened by spike findings.
-2. Orca plugin adapter: fleet panel, create/stop/resume, pairing automation.
+0. Manual verification: the checklist in `adapters/orca/README.md` (create,
+   auto-join, orcad boot, pairing, lifecycle). Script-based spikes were
+   removed in review; verification happens through the plugin itself.
+1. `sandbox-core` hardened by verification findings.
+2. Orca plugin adapter: v1 present in `adapters/orca/` (fleet list, create,
+   start, stop, delete); harden after manual verification, then pairing
+   automation.
 3. Phone runbook validated end to end (PHONE.md).
 4. Later: T3 adapter, pairing auto-approval via tagged nodes, phone creation
    through Docker's console.

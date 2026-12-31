@@ -9,21 +9,14 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/*.test.ts",
-    "validate:kits": "node scripts/validate-kits.mjs",
-    "spike:01": "tsx spike/01-create-from-kit.ts",
-    "spike:02": "tsx spike/02-tailscale-autojoin.ts",
-    "spike:03": "tsx spike/03-orcad-serve.ts",
-    "spike:04": "tsx spike/04-pairing-resume.ts"
+    "test": "tsx --test test/*.test.ts"
   },
   "dependencies": {
     "@docker/sandbox-sdk": "^0.1.2"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
-    "ajv": "^8.17.1",
     "tsx": "^4.19.0",
-    "typescript": "^5.7.0",
-    "yaml": "^2.6.0"
+    "typescript": "^5.7.0"
   }
 }

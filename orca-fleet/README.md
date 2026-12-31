@@ -16,9 +16,8 @@ Built on top of this repository's existing sbx kit work (`tailscale/` history,
 | `PERMISSIONS.md` | Permission model, end to end |
 | `PHONE.md` | Phone runbook (stock apps only) |
 | `src/` | `sandbox-core`: SDK client wrapper, config, Tailscale key minting, kit refs, state |
-| `spike/` | Scripts 01-04 that prove the risky assumptions against the real cloud |
+| `adapters/orca/` | The Orca plugin: trusted-worker + components panel for fleet control (see its README) |
 | `kits/` | v3 kit definitions: `tailscale` (v2), `orca-server`, `fleet-set` |
-| `scripts/` | Kit schema validation; fetches the v3 schema from a pinned upstream commit into a gitignored cache on first run |
 | `test/` | Unit tests for the pure modules (node:test via tsx) |
 
 ## Quickstart
@@ -30,27 +29,22 @@ to Docker Hub (cloud pulls only from Docker Hub, not ghcr).
 
 ```sh
 cd orca-fleet
-cp .env.example .env   # fill in credentials and kit refs
 npm install
 npm run typecheck
 npm test
-npm run validate:kits
 ```
 
-Then run the spikes in order against the real cloud (they create and delete real
-sandboxes; see `spike/README.md` before running):
-
-```sh
-npm run spike:01   # features, kit composition preview, create/exec/delete
-npm run spike:02   # ephemeral Tailscale key + auto-join without interactive login
-npm run spike:03   # orcad boots headless, loopback :6768 listens
-npm run spike:04   # pairing link, stop/start, TTL renew, resume semantics
-```
+The Orca plugin lives in `adapters/orca/`; install it with
+`orca plugin dev load .` from that directory and follow its README checklist
+(settings, approval, create, auto-join, pairing, lifecycle).
 
 ## Status
 
-Verified in this environment: TypeScript strict typecheck, unit tests, and kit
-YAML validation against the pinned v3 JSON schema. Not verified here (requires
-your Docker and Tailscale credentials): everything in `spike/`. The `orca-server`
-kit's runtime egress hosts are provisional until spike 03 confirms them from
-policy logs. See each kit's README for details.
+Verified in this environment: strict TypeScript typecheck, 18 unit tests for
+`sandbox-core`, and `orca-plugin.json` validated against Orca's official
+manifest v2 JSON schema. Kit descriptors were validated against the v3 kit
+schema during development. Not verified here (requires your Docker and
+Tailscale credentials and the Orca app): the adapter's runtime behavior and
+panel typecheck (which uses Orca-generated types). Follow
+`adapters/orca/README.md`. The `orca-server` kit's runtime egress hosts are
+provisional until confirmed from policy logs. See each kit's README for details.

@@ -37,6 +37,7 @@ Evolved from this repository's earlier `tailscale/` kit (see git history:
 
 ## Validation
 
-`npm run validate:kits` checks this descriptor against the pinned v3 JSON
-schema. Runtime behavior (join, serve) is proven by `spike/02`, which requires
-real credentials.
+The descriptor was validated against the v3 JSON schema during development.
+Runtime behavior (join, serve) is verified manually with the adapter checklist
+in `../../adapters/orca/README.md`: create a sandbox, confirm the ephemeral
+node in the Tailscale admin console, and check `tailscale serve status`.

@@ -22,12 +22,13 @@ install and startup run as lifecycle hooks, the same pattern as the
 
 The runtime allowlist (`orca.dev`, `api.orca.dev`) is a starting point, not a
 verified list. Orca auth, Orca Relay and agent provider traffic may need more
-hosts. `spike/03` exists to confirm this: run it, watch the policy logs for
-denied hosts, and extend the allowlist. Agent provider hosts (Anthropic,
+hosts. Confirm on first run: watch the sandbox policy logs (Docker console)
+for denied hosts and extend the allowlist. Agent provider hosts (Anthropic,
 OpenAI, Mistral, ...) belong to the per-agent kits, not this one; this kit
 stays agent-agnostic.
 
 ## Validation
 
-Schema-validated via `npm run validate:kits`. Runtime behavior is proven by
-`spike/03` and `spike/04` with real credentials.
+The descriptor was validated against the v3 JSON schema during development.
+Runtime behavior is verified manually via the checklist in
+`../../adapters/orca/README.md`.
