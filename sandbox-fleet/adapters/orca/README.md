@@ -18,7 +18,7 @@ inside the plugin (Orca plugins ship without `node_modules`).
 ## Install and develop
 
 ```sh
-cd orca-fleet/adapters/orca
+cd sandbox-fleet/adapters/orca
 orca plugin dev load .   # loads the plugin and writes .orca/types for typechecking
 npx tsc -p .             # optional typecheck, needs the generated .orca/types
 ```
@@ -52,7 +52,7 @@ This replaces automated spikes; run it on your machine with your credentials.
 7. **Lifecycle:** Stop/Start buttons work; resume from the phone through
    Docker's Sandboxes web console; clients reconnect after a resume.
 8. **Egress:** watch the sandbox policy logs for denied hosts and extend
-   `kits/orca-server` (Orca auth/relay) and agent kits (provider APIs).
+   `../../kits/orca-server` (Orca auth/relay) and agent kits (provider APIs).
 
 ## Known v1 limitations
 

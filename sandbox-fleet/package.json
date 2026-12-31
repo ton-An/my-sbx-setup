@@ -1,5 +1,5 @@
 {
-  "name": "orca-fleet",
+  "name": "sandbox-fleet",
   "private": true,
   "version": "0.1.0",
   "description": "Agent-agnostic, adapter-agnostic Docker Cloud Sandboxes fleet controlled from Orca",
