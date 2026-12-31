@@ -10934,7 +10934,7 @@ var TailscaleService = class {
           "status",
           "--json"
         ], signal);
-        if (result.exitCode === 0) {
+        if (result.exitCode === 0 && /"BackendState"\s*:\s*"(?:NeedsLogin|Running)"/.test(result.stdout)) {
           return result.stdout;
         }
       } catch (cause) {
