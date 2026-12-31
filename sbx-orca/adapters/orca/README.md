@@ -8,7 +8,10 @@ inside the plugin, and **no stored credentials anywhere**.
 
 - **Docker (interim):** paste a short-lived access token into the panel. It is
   held **only in worker memory** — never in settings, files, or environment
-  variables. Restarting the worker means providing it again.
+  variables. Restarting the worker means providing it again. The chosen final
+  model is a **dedicated OAuth client registered with Docker for sbx-orca**
+  (authorization code + PKCE, public client, loopback redirect); until Docker
+  issues the client ID, auth stays memory-only token entry.
 - An earlier iteration hardcoded Docker CLI's own OAuth client ID for a
   device-code flow. That was removed: the client identity belongs to Docker,
   not to this plugin, and hardcoding a third party's OAuth client is wrong.
@@ -76,10 +79,11 @@ the SBX Orca panel.
 
 ## Known limitations
 
-- **Docker auth is interim** (memory-only token entry). Proper options:
-  delegate to the official `sbx login` browser flow (the official tool owns
-  the session), or register a dedicated OAuth client for sbx-orca with Docker
-  and use authorization code + PKCE. No third-party client IDs are hardcoded.
+- **Docker auth is interim** (memory-only token entry) pending registration of
+  a dedicated OAuth client for sbx-orca with Docker (authorization code +
+  PKCE, public client, loopback redirect). The registration request has been
+  drafted; once Docker issues the client ID, the browser flow will be
+  implemented against it. No third-party client IDs are hardcoded.
 - The Docker REST request/response shapes live in the `api` helper in
   `worker/main.ts`; confirm them against the OpenAPI spec on first run.
 - The exec request/response shape used to read the Tailscale login URL is

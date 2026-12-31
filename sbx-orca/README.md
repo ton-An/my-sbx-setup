@@ -24,7 +24,7 @@ Plugin: `cd adapters/orca && orca plugin dev load .` — then follow `adapters/o
 ## Notes
 
 - Control plane: Docker cloud API only. Data plane: Tailscale in userspace mode (the cloud rejects privileged/TUN), inbound via `tailscale serve` TCP forward to `orcad` on loopback :6768.
-- **No stored credentials, anywhere.** The Docker token is entered in the panel and held in worker memory only — never in settings, files, or env. A browser-based login flow is being decided (official `sbx login` delegation vs. a Docker-registered OAuth client for sbx-orca); no third-party client IDs are hardcoded.
+- **No stored credentials, anywhere.** The Docker token is entered in the panel and held in worker memory only — never in settings, files, or env. The chosen browser-login model is a dedicated OAuth client registered with Docker for sbx-orca (authorization code + PKCE); until Docker issues the client ID, the token is entered in the panel and held in memory only. No third-party client IDs are hardcoded.
 - Tailscale needs no laptop credential either: each sandbox prints a one-time login URL, shown in the panel as a magic link. One browser approval per sandbox; nodes join as your user (not tagged), so scope tailnet ACLs accordingly. Zero-touch key minting was removed: it requires a stored OAuth secret, which conflicts with the no-stored-credentials rule.
 - Phone: Orca Mobile for agent work (pairing over the tailnet or Orca Relay), Docker's Sandboxes web console for resume/stop. No creation from the phone (accepted limitation for now).
 - Pairing is manual in v1; API-driven pairing automation is planned.
