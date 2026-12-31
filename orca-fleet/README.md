@@ -18,7 +18,7 @@ Built on top of this repository's existing sbx kit work (`tailscale/` history,
 | `src/` | `sandbox-core`: SDK client wrapper, config, Tailscale key minting, kit refs, state |
 | `spike/` | Scripts 01-04 that prove the risky assumptions against the real cloud |
 | `kits/` | v3 kit definitions: `tailscale` (v2), `orca-server`, `fleet-set` |
-| `scripts/` | Kit schema validation (pinned `kit.schema.json`, draft-07) |
+| `scripts/` | Kit schema validation; fetches the v3 schema from a pinned upstream commit into a gitignored cache on first run |
 | `test/` | Unit tests for the pure modules (node:test via tsx) |
 
 ## Quickstart
