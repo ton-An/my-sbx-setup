@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sbx-kettu",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Control Docker Cloud Sandboxes from Kettu over the HTTPS API, with automatic Tailscale join or a pairing link.",
   "author": { "name": "ton-An" },
   "homepage": "https://github.com/ton-An/my-sbx-setup/tree/main/sbx-kettu",
@@ -55,10 +55,10 @@
           "required": true,
           "title": { "en": "Default kit refs", "zh-CN": "默认 kit 引用" },
           "description": {
-            "en": "Space- or comma-separated kit refs for new sandboxes. The default is shell plus Tailscale, without the Orca server.",
-            "zh-CN": "新沙箱使用的 kit 引用，以空格或逗号分隔。默认为 shell 加 Tailscale，不包含 Orca server。"
+            "en": "Space- or comma-separated kit refs for new sandboxes. The default is Docker Cloud's Vibe kit plus Tailscale, without the Orca server. Docker Cloud currently publishes Vibe 2.25.5; newer GHCR-only kits are not accepted by the cloud.",
+            "zh-CN": "新沙箱使用的 kit 引用，以空格或逗号分隔。默认为 Docker Cloud 的 Vibe kit 加 Tailscale，不包含 Orca server。Docker Cloud 目前发布 Vibe 2.25.5；云平台不接受仅位于 GHCR 的较新 kit。"
           },
-          "default": "docker.io/sbx/shell:1.0.0 docker.io/antonswebfabrik/tailscale:3.1.4"
+          "default": "docker.io/sbx/vibe:2.25.5 docker.io/antonswebfabrik/tailscale:3.1.4"
         },
         {
           "key": "ttlMinutes",
@@ -97,7 +97,8 @@
             "en": "Docker Cloud Sandboxes, their lifecycle actions and Tailscale state.",
             "zh-CN": "Docker 云沙箱、生命周期操作和 Tailscale 状态。"
           },
-          "icon": "database"
+          "icon": "database",
+          "pane": true
         },
         {
           "id": "create",
@@ -107,7 +108,8 @@
             "en": "Create a cloud sandbox from kit refs over the Docker HTTPS API.",
             "zh-CN": "通过 Docker HTTPS API 从 kit 引用创建云沙箱。"
           },
-          "icon": "plus"
+          "icon": "plus",
+          "pane": true
         },
         {
           "id": "sandbox",

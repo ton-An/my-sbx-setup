@@ -17,7 +17,9 @@ Light by design
 - The Docker PAT goes only to hub.docker.com for a short-lived bearer token. That bearer token goes only to public-api.docker.com.
 - The PAT, bearer token and Tailscale auth key are never written to plugin storage. The bearer token is cached in memory only.
 - Tailscale commands run inside the remote sandbox through Docker's process API. No command runs on the Kettu host.
-- The default kits are docker.io/sbx/shell:1.0.0 and docker.io/antonswebfabrik/tailscale:3.1.4. They do not include the Orca server.
+- The default kits are docker.io/sbx/vibe:2.25.5 and docker.io/antonswebfabrik/tailscale:3.1.4. They run Vibe without the Orca server.
+- Docker Cloud currently accepts the official Vibe 2.25.5 kit from Docker Hub. This repository's newer Vibe kit is on GHCR, which the cloud refuses; use a newer kit only after publishing it or a set containing it to an allowed registry such as Docker Hub.
+- The create form upgrades the previous shell-plus-Tailscale default to Vibe automatically. Custom kit refs are preserved, and the plugin never changes your settings itself.
 
 Set it up
 1. In Kettu, open Marketplace › Installed › Plugins › Add plugin and choose this sbx-kettu folder. For a published plugin, use Marketplace › Publish with this GitHub repository and the sbx-kettu folder.

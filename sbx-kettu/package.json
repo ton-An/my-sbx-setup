@@ -1,7 +1,7 @@
 {
   "name": "sbx-kettu",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Least-privilege Kettu plugin for Docker Cloud Sandboxes and Tailscale",
   "scripts": {
     "test": "node --test test/*.test.js test/*.test.mjs",

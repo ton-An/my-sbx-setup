@@ -17,7 +17,8 @@ const DOCKER_API = 'https://public-api.docker.com'
 const TAILSCALE_SOCKET = '/var/run/tailscale/tailscaled.sock'
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,61}[A-Za-z0-9]$/
 const LOGIN_URL_PATTERN = /https:\/\/login\.tailscale\.com\/a\/[A-Za-z0-9_-]+/
-const DEFAULT_KITS = 'docker.io/sbx/shell:1.0.0 docker.io/antonswebfabrik/tailscale:3.1.4'
+const DEFAULT_KITS = 'docker.io/sbx/vibe:2.25.5 docker.io/antonswebfabrik/tailscale:3.1.4'
+const LEGACY_KITS = 'docker.io/sbx/shell:1.0.0 docker.io/antonswebfabrik/tailscale:3.1.4'
 
 /** @type {Record<string, Record<string, string>>} */
 const TEXT = {
@@ -33,7 +34,7 @@ const TEXT = {
     kitsHint: 'Space- or comma-separated. Tailscale setup needs a kit that installs tailscaled.',
     ttl: 'TTL',
     minutes: 'min',
-    createHint: 'Creation and Tailscale setup continue in the background. The default kits are shell plus Tailscale, without Orca.',
+    createHint: 'Creation and Tailscale setup continue in the background. The default kits are Vibe plus Tailscale, without Orca.',
     creating: 'Creating {name}…',
     starting: 'Starting {name}…',
     stopping: 'Stopping {name}…',
@@ -52,7 +53,7 @@ const TEXT = {
     tailscale: 'Tailscale',
     back: 'All sandboxes',
     emptyTitle: 'No cloud sandboxes',
-    emptyText: 'Create one with the default shell and Tailscale kits, or change the kit refs first.',
+    emptyText: 'Create one with the default Vibe and Tailscale kits, or change the kit refs first.',
     status: 'Status',
     id: 'ID',
     image: 'Image',
@@ -93,7 +94,7 @@ const TEXT = {
     kitsHint: '以空格或逗号分隔。Tailscale 设置需要安装 tailscaled 的 kit。',
     ttl: 'TTL',
     minutes: '分钟',
-    createHint: '创建和 Tailscale 设置在后台继续。默认 kit 为 shell 加 Tailscale，不包含 Orca。',
+    createHint: '创建和 Tailscale 设置在后台继续。默认 kit 为 Vibe 加 Tailscale，不包含 Orca。',
     creating: '正在创建 {name}…',
     starting: '正在启动 {name}…',
     stopping: '正在停止 {name}…',
@@ -112,7 +113,7 @@ const TEXT = {
     tailscale: 'Tailscale',
     back: '全部沙箱',
     emptyTitle: '没有云沙箱',
-    emptyText: '使用默认 shell 和 Tailscale kit 创建一个，或先修改 kit 引用。',
+    emptyText: '使用默认 Vibe 和 Tailscale kit 创建一个，或先修改 kit 引用。',
     status: '状态',
     id: 'ID',
     image: '镜像',
@@ -183,6 +184,12 @@ function validName(name) {
 /** @param {string} value */
 function parseKitRefs(value) {
   return value.split(/[\s,]+/).map((ref) => ref.trim()).filter(Boolean)
+}
+
+/** @param {string} value */
+function kitRefsOrDefault(value) {
+  const configured = value.trim()
+  return configured === '' || configured === LEGACY_KITS ? DEFAULT_KITS : value
 }
 
 /** @param {string | null | undefined} location */
@@ -670,7 +677,7 @@ async function listView(locale) {
 /** @param {string} locale @returns {Promise<PageViewData>} */
 async function createView(locale) {
   const t = words(locale)
-  const kits = String(await kettu.call('settings.get', 'kitRefs') || DEFAULT_KITS)
+  const kits = kitRefsOrDefault(String(await kettu.call('settings.get', 'kitRefs') ?? ''))
   const ttl = Number(await kettu.call('settings.get', 'ttlMinutes') ?? 360)
   return {
     blocks: [
@@ -818,6 +825,7 @@ module.exports = {
   sanitizeHostname,
   validName,
   parseKitRefs,
+  kitRefsOrDefault,
   operationIdFrom,
   extractLoginUrl,
   redact,

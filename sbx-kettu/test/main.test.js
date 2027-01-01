@@ -12,6 +12,7 @@ const {
   sanitizeHostname,
   validName,
   parseKitRefs,
+  kitRefsOrDefault,
   operationIdFrom,
   extractLoginUrl,
   redact,
@@ -42,6 +43,14 @@ test('parseKitRefs accepts spaces, commas and newlines', () => {
     ['docker.io/sbx/shell:1.0.0', 'docker.io/antonswebfabrik/tailscale:3.1.4'],
   )
   assert.deepEqual(parseKitRefs(' , \n'), [])
+})
+
+test('kitRefsOrDefault upgrades only the legacy default and preserves custom kits', () => {
+  const vibe = 'docker.io/sbx/vibe:2.25.5 docker.io/antonswebfabrik/tailscale:3.1.4'
+  const legacy = 'docker.io/sbx/shell:1.0.0 docker.io/antonswebfabrik/tailscale:3.1.4'
+  assert.equal(kitRefsOrDefault(''), vibe)
+  assert.equal(kitRefsOrDefault(legacy), vibe)
+  assert.equal(kitRefsOrDefault('example/custom:latest'), 'example/custom:latest')
 })
 
 test('operationIdFrom accepts only Docker operation links', () => {
