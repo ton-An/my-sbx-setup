@@ -9,9 +9,12 @@ export class SandboxAuthError extends Error {
 
 export function errorMessage(cause: unknown): string {
   if (!(cause instanceof SandboxApiError)) {
-    return String(cause);
+    return cause instanceof Error ? cause.message : String(cause);
   }
+  const idempotencyKey = cause.idempotencyKey
+    ? `\nIdempotency-Key: ${cause.idempotencyKey}`
+    : "";
   const info = cause.info ? `\n${cause.info}` : "";
   const details = cause.details ? `\n${JSON.stringify(cause.details)}` : "";
-  return `${cause.message}${info}${details}`;
+  return `${cause.message}${idempotencyKey}${info}${details}`;
 }
