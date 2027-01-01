@@ -10806,12 +10806,14 @@ var SbxClient = class {
   async exec({
     id,
     cmd,
-    signal
+    signal,
+    user = "0",
+    env
   }) {
     const [file, ...args] = cmd;
     const sandbox = await this.get(id, signal);
     const execSignal = timeoutSignal(signal, 6e4);
-    const process2 = await sandbox.command(file, ...args).start({ user: "0", signal: execSignal });
+    const process2 = await sandbox.command(file, ...args).start({ user, env, signal: execSignal });
     let cursor = "0";
     let stdout = "";
     let stderr = "";
@@ -10877,6 +10879,63 @@ State read failed: ${errorMessage(readCause)}`, { cause });
     return this.client.sandboxes.get(id, { signal });
   }
 };
+
+// src/pairing.ts
+var TAILSCALE_SOCKET = "/var/run/tailscale/tailscaled.sock";
+var ORCA_IDE = "/home/agent/.local/bin/orca-ide";
+var SERVE_PORT = 6768;
+var ADDRESS_PATTERN = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?:\d{2,5}$/;
+var PAIRING_URL_PATTERN = /orca:\/\/pair\?code=[A-Za-z0-9_-]+/;
+async function mintPairingLink(client2, id, signal) {
+  const status = await client2.exec({
+    id,
+    cmd: ["tailscale", `--socket=${TAILSCALE_SOCKET}`, "status", "--json"],
+    signal
+  });
+  if (status.exitCode !== 0) {
+    throw new Error("Tailscale is not running in this sandbox");
+  }
+  const dnsName = readDnsName(status.stdout);
+  if (!dnsName) {
+    throw new Error("The sandbox has no Tailscale name yet");
+  }
+  const address = `${dnsName}:${SERVE_PORT}`;
+  if (!ADDRESS_PATTERN.test(address)) {
+    throw new Error(`Unexpected Tailscale name: ${dnsName}`);
+  }
+  const result = await client2.exec({
+    id,
+    cmd: ["sh", "-c", `HOME=/home/agent ${ORCA_IDE} pair --address ${address} --json`],
+    user: "agent",
+    signal
+  });
+  const pairingUrl = extractPairingUrl(result.stdout);
+  if (result.exitCode !== 0 || !pairingUrl) {
+    const detail = `${result.stderr}${result.stdout}`.replace(PAIRING_URL_PATTERN, "<redacted>").trim().slice(0, 300);
+    throw new Error(`Pairing failed (exit ${result.exitCode})${detail ? `: ${detail}` : ""}`);
+  }
+  return pairingUrl;
+}
+function readDnsName(stdout) {
+  try {
+    const status = JSON.parse(stdout);
+    const name = status.Self?.DNSName?.replace(/\.$/, "");
+    return name ? name : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function extractPairingUrl(stdout) {
+  try {
+    const parsed = JSON.parse(stdout);
+    const url = parsed.result?.pairingUrl ?? parsed.pairingUrl;
+    if (typeof url === "string" && url.startsWith("orca://pair")) {
+      return url;
+    }
+  } catch {
+  }
+  return PAIRING_URL_PATTERN.exec(stdout)?.[0] ?? null;
+}
 
 // src/sandboxes.ts
 var SandboxController = class {
@@ -10952,6 +11011,9 @@ var SandboxController = class {
       this.emit({ sandboxId: id, kind: "remove", phase: "done" });
     });
     await this.refresh(signal);
+  }
+  async pair(id, signal) {
+    return mintPairingLink(this.options.docker, id, signal);
   }
   emit(event) {
     this.options.events.onOperation(event);
@@ -11067,7 +11129,7 @@ function sanitizeHostname(name) {
 }
 
 // src/tailscale.ts
-var TAILSCALE_SOCKET = "/var/run/tailscale/tailscaled.sock";
+var TAILSCALE_SOCKET2 = "/var/run/tailscale/tailscaled.sock";
 var TailscaleService = class {
   constructor(options) {
     this.options = options;
@@ -11120,7 +11182,7 @@ var TailscaleService = class {
   createUpArgs(name) {
     return [
       "tailscale",
-      `--socket=${TAILSCALE_SOCKET}`,
+      `--socket=${TAILSCALE_SOCKET2}`,
       "up",
       `--hostname=${sanitizeHostname(name)}`,
       "--accept-dns=false",
@@ -11136,7 +11198,7 @@ var TailscaleService = class {
       read: async () => {
         const result = await client2.exec({
           id,
-          cmd: ["tailscale", `--socket=${TAILSCALE_SOCKET}`, "status", "--json"],
+          cmd: ["tailscale", `--socket=${TAILSCALE_SOCKET2}`, "status", "--json"],
           signal
         });
         if (result.exitCode !== 0) {
@@ -11327,6 +11389,10 @@ async function activate(orca) {
   orca.panels.handle("sbx.remove", ({ id }, { signal }) => respond(async () => {
     await controller.remove(id, signal);
     return { ok: true };
+  }));
+  orca.panels.handle("sbx.pair", ({ id }, { signal }) => respond(async () => {
+    const pairingUrl = await controller.pair(id, signal);
+    return { pairingUrl };
   }));
 }
 export {

@@ -102,9 +102,13 @@ limit Orca host APIs, not files, processes or network.
 5. **Inside the sandbox** (Docker console terminal, or `sbx --cloud exec` for
    debugging only): `tailscale status`, `tailscale serve status` (tcp 6768),
    `orca-ide --version`, `tail /tmp/orca-server.log`, loopback listener on 6768.
-6. **Pair the desktop (manual in v1):** run
-   `orca-ide pair --address <node>.<tailnet>:6768` inside the sandbox and paste
-   the access link under Settings → Remote hosts → Add server.
+6. **Pair the desktop:** press **Pair** on the sandbox row in the panel. The
+   worker runs `orca-ide pair --address <node>.<tailnet>:6768` inside the
+   sandbox (as the `agent` user) and shows the access link under the row;
+   paste it once under Orca's Settings → Remote Orca Servers → Add Server.
+   Orca's plugin API has no way to register the server itself, so the paste
+   stays manual; the link is minted on demand, and each mint is a new grant
+   (manage them with `orca-ide pair devices` / `pair revoke` in the sandbox).
 7. **Pair the phone:** Orca Mobile via the tailnet address, or
    `orca-ide pair --mobile --relay` inside the sandbox for Orca Relay.
 8. **Lifecycle:** Stop/Start buttons work; resume from the phone through
@@ -121,7 +125,8 @@ limit Orca host APIs, not files, processes or network.
   It is single-use and ephemeral; the long-lived OAuth client secret is never
   sent to the sandbox.
 - Runtime behavior still needs a real Orca/Desktop, Docker Cloud and Tailscale
-  account. Create is asynchronous, and pairing remains manual in v1.
+  account. Create is asynchronous; pairing needs one paste into Orca's own
+  Add Server UI (the panel mints and shows the link).
 - Kits must be published to the Docker Hub refs above before creating sandboxes.
 - The automatic community directory requires a dedicated repository with the
   manifest at its root. See `../../README.md` for the publication layout and

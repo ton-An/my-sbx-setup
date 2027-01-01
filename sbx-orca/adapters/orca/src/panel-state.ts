@@ -4,7 +4,7 @@ import type { SbxAuthStatus, SbxSandbox } from "./protocol";
 
 export const DEFAULT_KIT_REFS = "docker.io/sbx/shell:1.0.0";
 
-export type PendingActionKind = "refresh" | "create" | "save" | "clear" | "start" | "stop" | "remove";
+export type PendingActionKind = "refresh" | "create" | "save" | "clear" | "start" | "stop" | "remove" | "pair";
 
 export interface PendingAction {
   readonly kind: PendingActionKind;
@@ -18,11 +18,15 @@ export interface ActiveOperation {
   readonly message: string;
 }
 
-export const OPERATION_MESSAGES: Record<OperationKind, string> = {
+export const OPERATION_MESSAGES: Record<PendingActionKind, string> = {
+  refresh: "Refreshing…",
   create: "Creating…",
+  save: "Saving…",
+  clear: "Clearing…",
   start: "Starting…",
   stop: "Stopping…",
   remove: "Deleting…",
+  pair: "Creating pairing link…",
 };
 
 const page = atom<"sandboxes" | "settings">("sandboxes");
@@ -39,6 +43,7 @@ const tailscaleTag = atom(DEFAULT_TAILSCALE_TAG);
 const authStatus = atom<SbxAuthStatus | null>(null);
 const pendingActions = atom<readonly PendingAction[]>([]);
 const operations = atom<Readonly<Record<string, ActiveOperation>>>({});
+const pairingLinks = atom<Readonly<Record<string, string>>>({});
 const confirmClear = atom(false);
 const pendingDelete = atom<string | null>(null);
 const error = atom<string | null>(null);
@@ -58,6 +63,7 @@ export const panelState = {
   authStatus,
   pendingActions,
   operations,
+  pairingLinks,
   confirmClear,
   pendingDelete,
   error,

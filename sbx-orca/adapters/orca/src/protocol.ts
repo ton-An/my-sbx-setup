@@ -31,6 +31,7 @@ declare module "orca" {
     "sbx.start": { input: { id: string }; output: { ok: boolean } };
     "sbx.stop": { input: { id: string }; output: { ok: boolean } };
     "sbx.remove": { input: { id: string }; output: { ok: boolean } };
+    "sbx.pair": { input: { id: string }; output: { pairingUrl: string } };
   }
   interface PluginPanelEvents {
     "sbx.updated": { sandboxes: SbxSandbox[] };
