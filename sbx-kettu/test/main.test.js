@@ -13,6 +13,7 @@ const {
   validName,
   parseKitRefs,
   kitRefsOrDefault,
+  apiFailure,
   operationUrlFrom,
   extractLoginUrl,
   extractKettuPairingLink,
@@ -68,6 +69,29 @@ test('operationUrlFrom polls the Location URL without reconstructing it', () => 
   assert.equal(operationUrlFrom('  '), null)
   assert.throws(() => operationUrlFrom('https://example.com/v0/operations/op_123'), /cross-origin/)
   assert.throws(() => operationUrlFrom('//example.com/v0/operations/op_123'), /invalid operation link/)
+})
+
+test('apiFailure preserves Docker conflict diagnostics without credentials', () => {
+  const error = apiFailure({
+    status: 409,
+    headers: { 'x-request-id': 'req_123' },
+    body: JSON.stringify({
+      error: {
+        code: 'already_exists',
+        message: 'The request cannot be completed in the current state.',
+        details: { reason: 'NAME_IN_USE', state: 'running', field: 'display_name' },
+      },
+    }),
+  }, '/v0/sandboxes', { method: 'POST' })
+  assert.equal(error.status, 409)
+  assert.equal(error.code, 'already_exists')
+  assert.equal(error.reason, 'NAME_IN_USE')
+  assert.equal(error.state, 'running')
+  assert.equal(error.requestId, 'req_123')
+  assert.match(error.message, /POST \/v0\/sandboxes/)
+  assert.match(error.message, /reason=NAME_IN_USE/)
+  assert.match(error.message, /state=running/)
+  assert.match(error.message, /request=req_123/)
 })
 
 test('extractLoginUrl returns only a Tailscale HTTPS pairing link', () => {

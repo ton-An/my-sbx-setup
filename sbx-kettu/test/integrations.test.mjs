@@ -48,6 +48,49 @@ test('create rejects an unsafe Git URL before contacting Docker', async () => {
   assert.equal(plugin.requests.length, 0)
 })
 
+test('create reports a repeated sandbox name without retrying the create', async () => {
+  const plugin = loadPlugin('.', {
+    settings,
+    secrets: { dockerPat: 'test-pat' },
+    fetch: (request) => {
+      const token = auth(request)
+      if (token) return token
+      if (request.url === 'https://public-api.docker.com/v0/sandboxes' && request.method === 'POST') {
+        return {
+          status: 409,
+          headers: { 'x-request-id': 'req_name_1' },
+          body: {
+            error: {
+              code: 'already_exists',
+              message: 'The request cannot be completed in the current state.',
+              details: { reason: 'NAME_IN_USE', field: 'display_name' },
+            },
+          },
+        }
+      }
+      if (request.url === 'https://public-api.docker.com/v0/sandboxes?limit=25') {
+        return { status: 200, body: { sandboxes: [], next_page_cursor: '' } }
+      }
+      throw new Error(`Unexpected request: ${request.method} ${request.url}`)
+    },
+  })
+  await plugin.hook('view.action', {
+    view: 'create',
+    action: 'create',
+    row: '',
+    params: {},
+    values: { name: 'folio', kits: settings.kitRefs, repoUrl: '', ttlMinutes: 360 },
+    locale: 'en',
+  })
+  for (let turn = 0; turn < 10; turn += 1) await plugin.advance(0)
+  const view = await plugin.hook('view.data', { view: 'sandboxes', params: {}, locale: 'en' })
+  const notice = view.blocks.find((block) => block.type === 'notice' && block.title === 'Operation failed')
+  assert.ok(notice)
+  assert.match(notice.text, /A sandbox named "folio" already exists/)
+  assert.match(notice.text, /req_name_1/)
+  assert.equal(plugin.requests.filter((request) => request.method === 'POST' && request.url === 'https://public-api.docker.com/v0/sandboxes').length, 1)
+})
+
 test('create configures Tailscale and Kettu before cloning with an argument vector', async () => {
   const commands = []
   const processRequests = []
@@ -55,6 +98,7 @@ test('create configures Tailscale and Kettu before cloning with an argument vect
   const pairReads = new Map()
   const pairingLink = 'https://kettu.sh/pair#abc_DEF-123'
   let nextProcess = 1
+  let sandboxReads = 0
   const plugin = loadPlugin('.', {
     settings,
     secrets: { dockerPat: 'test-pat' },
@@ -63,10 +107,11 @@ test('create configures Tailscale and Kettu before cloning with an argument vect
       if (token) return token
       if (request.url === 'https://public-api.docker.com/v0/sandboxes' && request.method === 'POST') {
         assert.deepEqual(request.body.kits, [{ ref: settings.kitRefs }])
-        return { status: 201, body: { id: 'sbx_1' } }
+        return { status: 201, headers: { location: '/v0/sandboxes/sbx_1' }, body: { id: 'sbx_1' } }
       }
       if (request.url === 'https://public-api.docker.com/v0/sandboxes/sbx_1') {
-        return { status: 200, body: sandbox }
+        sandboxReads += 1
+        return { status: 200, body: { ...sandbox, status: sandboxReads === 1 ? 'starting' : 'running' } }
       }
       if (request.url === 'https://public-api.docker.com/v0/sandboxes/sbx_1/processes' && request.method === 'POST') {
         const id = `proc_${nextProcess++}`
@@ -113,8 +158,13 @@ test('create configures Tailscale and Kettu before cloning with an argument vect
     },
     locale: 'en',
   })
-  for (let turn = 0; turn < 50; turn += 1) await plugin.advance(0)
+  for (let turn = 0; turn < 50; turn += 1) {
+    await plugin.advance(2000)
+    if (commands.some((cmd) => cmd[0] === 'git')) break
+  }
+  for (let turn = 0; turn < 10; turn += 1) await plugin.advance(0)
 
+  assert.ok(sandboxReads >= 2)
   const tailscaleIndex = commands.findIndex((cmd) => cmd[0] === 'tailscale' && cmd.includes('status'))
   const directIndex = commands.findIndex((cmd) => cmd[0] === '/home/agent/.local/bin/kettu' && cmd[1] === 'direct')
   const cloneIndex = commands.findIndex((cmd) => cmd[0] === 'git')

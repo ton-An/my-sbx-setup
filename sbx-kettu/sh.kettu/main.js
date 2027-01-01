@@ -12,6 +12,7 @@
 /** @typedef {{ state: 'checking' | 'connected' | 'needs-login' | 'unavailable' | 'error', at: number, dnsName?: string, loginUrl?: string, message?: string }} TailscaleState */
 /** @typedef {{ state: 'starting' | 'ready' | 'pairing' | 'paired' | 'unavailable' | 'error', at: number, address?: string, link?: string, message?: string }} KettuState */
 /** @typedef {{ exitCode: number, stdout: string, stderr: string }} ExecResult */
+/** @typedef {Error & { status: number, code: string, reason: string, state: string, requestId: string }} DockerApiError */
 
 const DOCKER_AUTH = 'https://hub.docker.com/v2/auth/token'
 const DOCKER_API = 'https://public-api.docker.com'
@@ -372,16 +373,44 @@ async function dockerToken() {
   return tokenCache.value
 }
 
-/** @param {FetchResponse} response */
-function apiFailure(response) {
+/**
+ * @param {FetchResponse} response
+ * @param {string} path
+ * @param {FetchInit} init
+ * @returns {DockerApiError}
+ */
+function apiFailure(response, path, init) {
   let detail = ''
+  let code = ''
+  let reason = ''
+  let state = ''
+  let field = ''
   try {
     const parsed = JSON.parse(response.body)
     if (typeof parsed?.error?.message === 'string') detail = parsed.error.message
     else if (typeof parsed?.message === 'string') detail = parsed.message
+    if (typeof parsed?.error?.code === 'string') code = parsed.error.code
+    if (typeof parsed?.error?.details?.reason === 'string') reason = parsed.error.details.reason
+    if (typeof parsed?.error?.details?.state === 'string') state = parsed.error.details.state
+    if (typeof parsed?.error?.details?.field === 'string') field = parsed.error.details.field
   } catch {}
-  const safeDetail = redact(detail, [tokenCache?.value])
-  return new Error(`Docker API answered HTTP ${response.status}${safeDetail ? `: ${clip(safeDetail, 300)}` : ''}`)
+  /** @param {unknown} value */
+  const safe = (value) => clip(redact(String(value), [tokenCache?.value]), 300)
+  const requestId = safe(response.headers['x-request-id'] ?? '')
+  const parts = [`Docker API ${String(init.method ?? 'GET').toUpperCase()} ${safe(path)} answered HTTP ${response.status}`]
+  if (detail) parts.push(safe(detail))
+  if (code) parts.push(`code=${safe(code)}`)
+  if (reason) parts.push(`reason=${safe(reason)}`)
+  if (state) parts.push(`state=${safe(state)}`)
+  if (field) parts.push(`field=${safe(field)}`)
+  if (requestId) parts.push(`request=${requestId}`)
+  const failure = /** @type {DockerApiError} */ (new Error(clip(parts.join(' · '), 1000)))
+  failure.status = response.status
+  failure.code = safe(code)
+  failure.reason = safe(reason)
+  failure.state = safe(state)
+  failure.requestId = requestId
+  return failure
 }
 
 /**
@@ -403,7 +432,7 @@ async function dockerFetch(path, init = {}, retry = true) {
     tokenCache = null
     return dockerFetch(path, init, false)
   }
-  if (response.status < 200 || response.status >= 300) throw apiFailure(response)
+  if (response.status < 200 || response.status >= 300) throw apiFailure(response, target, init)
   return response
 }
 
@@ -434,8 +463,31 @@ async function getSandbox(id) {
   return sandboxSummary(data)
 }
 
+/** @param {string} id */
+async function waitForRunning(id) {
+  for (let attempt = 0; attempt < 150; attempt += 1) {
+    let sandbox
+    try {
+      sandbox = await getSandbox(id)
+    } catch (error) {
+      if (error instanceof Error && 'status' in error && error.status === 409) {
+        await sleep(2000)
+        continue
+      }
+      throw error
+    }
+    if (sandbox.status === 'running') return sandbox
+    if (['stopped', 'failed', 'deleted', 'error'].includes(sandbox.status)) {
+      throw new Error(`Sandbox ${id} is ${sandbox.status}; start it before running setup`)
+    }
+    await sleep(2000)
+  }
+  throw new Error('Sandbox did not start within five minutes')
+}
+
 /** @param {FetchResponse} response */
 async function waitOperation(response) {
+  if (response.status !== 202) return
   const operationUrl = operationUrlFrom(response.headers.location)
   if (!operationUrl) return
   for (let attempt = 0; attempt < 600; attempt += 1) {
@@ -454,17 +506,26 @@ async function waitOperation(response) {
  * @param {{ name: string, kitRefs: string[], ttlMinutes: number }} input
  */
 async function createSandbox(input) {
-  const response = await dockerFetch('/v0/sandboxes', {
-    method: 'POST',
-    headers: { 'idempotency-key': `kettu-${await randomKey()}` },
-    body: JSON.stringify({
-      display_name: input.name,
-      kits: input.kitRefs.map((ref) => ({ ref })),
-      timeout_seconds: Math.round(input.ttlMinutes * 60),
-      on_timeout: 'stop',
-    }),
-    timeoutMs: 60_000,
-  })
+  let response
+  try {
+    response = await dockerFetch('/v0/sandboxes', {
+      method: 'POST',
+      headers: { 'idempotency-key': `kettu-${await randomKey()}` },
+      body: JSON.stringify({
+        display_name: input.name,
+        kits: input.kitRefs.map((ref) => ({ ref })),
+        timeout_seconds: Math.round(input.ttlMinutes * 60),
+        on_timeout: 'stop',
+      }),
+      timeoutMs: 60_000,
+    })
+  } catch (error) {
+    if (error instanceof Error && 'reason' in error && error.reason === 'NAME_IN_USE') {
+      const requestId = 'requestId' in error ? String(error.requestId) : ''
+      throw new Error(`A sandbox named "${input.name}" already exists. Choose another name or open the existing sandbox${requestId ? ` (request ${requestId})` : ''}.`)
+    }
+    throw error
+  }
   const data = responseJson(response)
   if (typeof data.id !== 'string' || !data.id) throw new Error('Docker returned no sandbox ID')
   await waitOperation(response)
@@ -717,6 +778,7 @@ async function configureKettuHost(id, dnsName) {
 
 /** @param {string} id @param {string} name */
 async function configureIntegrations(id, name) {
+  await waitForRunning(id)
   await configureTailscale(id, name)
   const tailscale = tailscaleStates.get(id)
   if (tailscale?.state === 'connected' && tailscale.dnsName) await configureKettuHost(id, tailscale.dnsName)
@@ -1075,6 +1137,7 @@ module.exports = {
   validName,
   parseKitRefs,
   kitRefsOrDefault,
+  apiFailure,
   operationUrlFrom,
   extractLoginUrl,
   extractKettuPairingLink,

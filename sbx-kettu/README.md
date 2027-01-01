@@ -37,7 +37,7 @@ Kettu listens on `127.0.0.1:4567` inside the sandbox. Tailscale Serve publishes 
 - The default kit is `docker.io/antonswebfabrik/vibe-kettu:latest`, a merged set containing Vibe, Vibe config, the Kettu host and Tailscale. It does not include Orca, VS Code Tunnel or Vibe Chat.
 - Previous shell/Vibe-plus-Tailscale defaults upgrade to `vibe-kettu` automatically. Custom kit refs are preserved, and the plugin never changes your settings itself.
 
-The publication workflow must successfully publish `kettu-host` and the merged `vibe-kettu` set before the new default can be used. Component kits remain on GHCR; the merged set is published to Docker Hub because Docker Cloud refuses GHCR-only refs.
+The publication workflow publishes `kettu-host` and the merged `vibe-kettu` set. Component kits remain on GHCR; the merged set is published to Docker Hub because Docker Cloud refuses GHCR-only refs.
 
 ## Set it up
 
@@ -65,7 +65,8 @@ HTTPS URLs with embedded userinfo, SSH passwords, query strings, fragments, loca
 ## Scope and security notes
 
 - This plugin uses Docker's experimental cloud `/v0` HTTPS API. It does not use the local daemon, whose Unix socket would require a host helper. API fields may change when Docker changes the experimental API.
-- Lifecycle operations poll the exact same-origin `Location` URL returned by Docker rather than reconstructing an operation path.
+- Lifecycle operations poll the exact same-origin `Location` URL returned by Docker rather than reconstructing an operation path. Only `202` responses are operation polls; a `201` create response links to the sandbox itself. Integration commands wait until the sandbox is `running`.
+- Docker errors include the method, path, error code, reason, state and `X-Request-Id` when provided. A create conflict with reason `NAME_IN_USE` usually means an earlier attempt already created that name; open the existing sandbox or choose another name instead of repeatedly retrying the create.
 - The Tailscale auth key is passed in `tailscale up` argv inside the remote sandbox. Use a dedicated key that you can revoke and rotate. Error output is redacted before it is shown.
 - Tailscale and Kettu pairing links are one-time credentials. The plugin redacts them from errors and keeps them only in memory for display. Kettu itself stores the resulting paired-device identity inside the sandbox.
 - Delete permanently removes the cloud sandbox and unpulled work. Stop pauses it and keeps its files.
