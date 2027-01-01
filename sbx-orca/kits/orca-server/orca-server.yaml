@@ -4,7 +4,7 @@ schemaVersion: "3"
 kind: mixin
 displayName: orca-server
 description: Headless Orca server (orcad) for agent-agnostic remote control
-version: "0.1.0"
+version: "0.1.1"
 
 args:
   version:
@@ -15,7 +15,7 @@ args:
   port:
     default: "6768"
     pattern: '^[0-9]{2,5}$'
-    description: Port orca serve listens on (loopback, published via Tailscale Serve)
+    description: Port orca-ide serve listens on (loopback, published via Tailscale Serve)
     env: ORCA_SERVE_PORT
 
 capabilities:
@@ -40,9 +40,11 @@ capabilities:
                     - |
                         set -eu
                         curl -fsSL https://github.com/stablyai/orca/releases/latest/download/install-orca-server.sh \
-                            | sh -s -- --version "v${ORCA_VERSION}"
-                        orca --version
-                user: "0"
+                            | sh -s -- --version "v${ORCA_VERSION}" \
+                                --install-dir /home/agent/.local/share/orca-server \
+                                --bin-dir /home/agent/.local/bin
+                        /home/agent/.local/bin/orca-ide --version
+                user: "agent"
                 env: [ORCA_VERSION]
                 description: Install the Orca headless server
           startup:
@@ -52,7 +54,7 @@ capabilities:
                     - |
                         set -eu
                         exec >>/tmp/orca-server.log 2>&1
-                        orca serve --port "${ORCA_SERVE_PORT:-6768}"
+                        /home/agent/.local/bin/orca-ide serve --port "${ORCA_SERVE_PORT:-6768}" --bind 127.0.0.1
                 user: agent
                 env: [ORCA_SERVE_PORT]
                 background: true

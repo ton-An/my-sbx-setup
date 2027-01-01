@@ -87,18 +87,18 @@ limit Orca host APIs, not files, processes or network.
 2. **List:** the panel shows existing cloud sandboxes without re-entering the PAT.
 3. **Create:** for a plain-shell smoke test, use the default
    `docker.io/sbx/shell:1.0.0`. For the full Orca/Tailscale setup, run the kit
-   publishing workflow first, then use `docker.io/antonswebfabrik/base-set:0.2.2`
+   publishing workflow first, then use `docker.io/antonswebfabrik/base-set:0.2.3`
    plus any workflow kits. Creation is asynchronous; refresh later.
 4. **Automatic Tailscale:** no browser prompt appears. The panel reports the
    connection and the node appears in the Tailscale admin console as `tag:sandbox`.
 5. **Inside the sandbox** (Docker console terminal, or `sbx --cloud exec` for
    debugging only): `tailscale status`, `tailscale serve status` (tcp 6768),
-   `orca --version`, `tail /tmp/orca-server.log`, loopback listener on 6768.
+   `orca-ide --version`, `tail /tmp/orca-server.log`, loopback listener on 6768.
 6. **Pair the desktop (manual in v1):** run
-   `orca pair --address <node>.<tailnet>:6768` inside the sandbox and paste
+   `orca-ide pair --address <node>.<tailnet>:6768` inside the sandbox and paste
    the access link under Settings → Remote hosts → Add server.
 7. **Pair the phone:** Orca Mobile via the tailnet address, or
-   `orca pair --mobile --relay` inside the sandbox for Orca Relay.
+   `orca-ide pair --mobile --relay` inside the sandbox for Orca Relay.
 8. **Lifecycle:** Stop/Start buttons work; resume from the phone through
    Docker's Sandboxes web console; clients reconnect after a resume.
 9. **Egress:** watch policy logs for denied hosts and extend
