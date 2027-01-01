@@ -15,7 +15,10 @@ VS Code fork on a Mac and from a phone.
 | `dep-docs/` | Trusted docs and API hosts, one list for all projects | local + cloud |
 | `vscode-tunnel/` | CLI from the VS Code fork, tunnel | local + cloud |
 | `vibe-cloud/` | Kit set: Vibe, its config kits and the Orca server + Tailscale merged into one image, the only kit `cloud.sbxenv.yaml` uses | cloud |
-| `.github/workflows/publish-kits.yml` | Builds every `<kit>/<kit>.yaml` and pushes it to `ghcr.io/ton-an/my-sbx-setup/<kit>:latest` (and `:<sha7>`) on push to main, sets last | cloud |
+| `kettu-host/` | Headless Kettu daemon on loopback; used only by the lightweight `vibe-kettu` set | cloud |
+| `vibe-kettu/` | Kit set: Vibe, its config, Kettu host and Tailscale without Orca or VS Code Tunnel | cloud |
+| `sbx-kettu/` | Least-privilege Kettu plugin for cloud lifecycle, Tailscale, Kettu pairing and optional Git cloning | Kettu |
+| `.github/workflows/publish-kits.yml` | Builds every `<kit>/<kit>.yaml` and pushes it to `ghcr.io/ton-an/my-sbx-setup/<kit>:latest` (and `:<sha7>`) on push to main, sets last; manual dispatch can select kit folders | cloud |
 
 This repo is cloned to `~/sbx` (not inside a project), and `~/.sbxenv.yaml` is a symlink to
 `sbxenv.yaml` (`ln -s ~/sbx/sbxenv.yaml ~/.sbxenv.yaml`), so `git pull` updates everything.
@@ -30,8 +33,10 @@ workflow builds from the published kits on every push. A kit change reaches the 
 The cloud pulls only from `docker.io`, `registry-1.docker.io`, `index.docker.io` and `dhi.io` ("image registry
 not allowed: ghcr.io"). So sets also go to `docker.io/antonswebfabrik/<set>`, with the repo variable
 `DOCKERHUB_USERNAME` and the secret `DOCKERHUB_TOKEN`. Kits stay on ghcr.io; only the merged set has to be on Docker Hub.
-A new kit must be added to `sbxenv.yaml` and to `vibe-cloud/vibe-cloud.yaml`, and its `vscode-tunnel`
-args live in both. Descriptors are named `<kit>/<kit>.yaml`: with `spec.yaml` everywhere the set build
+A new kit for those existing environments must be added to `sbxenv.yaml` and to
+`vibe-cloud/vibe-cloud.yaml`, and its `vscode-tunnel` args live in both. The independent `kettu-host`
+and `vibe-kettu` plugin path is deliberately excluded so existing sandboxes keep their current services.
+Descriptors are named `<kit>/<kit>.yaml`: with `spec.yaml` everywhere the set build
 fails, because every kit stages its sources under the descriptor's name.
 Tested here: all four kits and the set build with `docker buildx build` (the set against a local registry),
 and `sbx --cloud env` refuses a reference as `agent`: the set goes under `kits:` and `agent:` is its name
@@ -160,6 +165,10 @@ git push cloud main        # later: git pull cloud main
   the base `mistral` service and the regional `mistral-regional` service, whose cloud custom secret lists both hosts.
 - Two kits must not write the same file. The Vibe config belongs only in `vibe-config`.
 - Lifecycle hooks only see environment variables that are listed under `env:`.
+- A network-policy allow entry covers that host only; `*.kettu.sh` would be needed for subdomains.
+  `https://kettu.sh/install` 301-redirects to `www.kettu.sh`, so the install allow list needs both.
+  Never pipe a download into `sh` (`curl ... | sh -s`): a refused fetch leaves `sh` with empty input,
+  it exits 0, `set -e` never fires, and the missing binary then fails the hook with status 127.
 
 ## The VS Code fork
 

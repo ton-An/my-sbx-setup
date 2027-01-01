@@ -1,0 +1,13 @@
+{
+  "name": "sbx-kettu",
+  "private": true,
+  "version": "0.2.1",
+  "description": "Least-privilege Kettu plugin for Docker Cloud Sandboxes, Tailscale, Kettu hosts and Git cloning",
+  "scripts": {
+    "test": "node --test test/*.test.js test/*.test.mjs",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}

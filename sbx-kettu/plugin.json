@@ -1,0 +1,151 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "sbx-kettu",
+  "version": "0.2.1",
+  "description": "Control Docker Cloud Sandboxes from Kettu, prepare a private Kettu host over Tailscale, and optionally clone a Git repository.",
+  "author": { "name": "ton-An" },
+  "homepage": "https://github.com/ton-An/my-sbx-setup/tree/main/sbx-kettu",
+  "repository": "https://github.com/ton-An/my-sbx-setup",
+  "license": "UNLICENSED",
+  "keywords": ["docker", "sbx", "sandboxes", "tailscale", "kettu", "git", "cloud"],
+  "extensions": {
+    "sh.kettu": {
+      "format": 1,
+      "category": "development",
+      "kettu": ">=0.1.98 || 0.0.0",
+      "title": { "en": "SBX sandboxes", "zh-CN": "SBX 沙箱" },
+      "description": {
+        "en": "Manage Docker Cloud Sandboxes over HTTPS, prepare a Kettu host on the private tailnet, pair one confirmed device, and optionally clone a Git URL. No host process or shell access.",
+        "zh-CN": "通过 HTTPS 管理 Docker 云沙箱，在私有尾网上准备 Kettu 主机、确认后配对一台设备，并可克隆 Git 仓库。不启动主机进程，也不申请 Shell 权限。"
+      },
+      "script": "./sh.kettu/main.js",
+      "api": 1,
+      "permissions": [
+        "network:hub.docker.com",
+        "network:public-api.docker.com"
+      ],
+      "settings": [
+        {
+          "type": "section",
+          "title": { "en": "Docker Cloud", "zh-CN": "Docker Cloud" }
+        },
+        {
+          "key": "dockerUsername",
+          "type": "string",
+          "required": true,
+          "title": { "en": "Docker username", "zh-CN": "Docker 用户名" },
+          "description": {
+            "en": "Used only with hub.docker.com to exchange your PAT for a short-lived bearer token.",
+            "zh-CN": "仅用于向 hub.docker.com 提交 PAT，以换取短期 Bearer令牌。"
+          }
+        },
+        {
+          "key": "dockerPat",
+          "type": "secret",
+          "required": true,
+          "title": { "en": "Docker personal access token", "zh-CN": "Docker 个人访问令牌" },
+          "description": {
+            "en": "Needs Cloud Sandboxes access (sandbox:use) and Repo Read-only for private kits. It is sent only to hub.docker.com, never to the Sandboxes API.",
+            "zh-CN": "需要 Cloud Sandboxes 权限（sandbox:use）；私有 kit 还需 Repo Read-only。只发送到 hub.docker.com，不会发送到 Sandboxes API。"
+          }
+        },
+        {
+          "key": "kitRefs",
+          "type": "string",
+          "required": true,
+          "title": { "en": "Default kit refs", "zh-CN": "默认 kit 引用" },
+          "description": {
+            "en": "Space- or comma-separated kit refs for new sandboxes. The default merged set contains Vibe, its configuration, a loopback Kettu host and Tailscale, without Orca or a host helper. Custom refs are preserved.",
+            "zh-CN": "新沙箱使用的 kit 引用，以空格或逗号分隔。默认合并 kit 包含 Vibe、配置、仅限回环的 Kettu 主机和 Tailscale，不包含 Orca 或主机辅助进程。自定义引用保持不变。"
+          },
+          "default": "docker.io/antonswebfabrik/vibe-kettu:latest"
+        },
+        {
+          "key": "ttlMinutes",
+          "type": "number",
+          "title": { "en": "Default TTL", "zh-CN": "默认 TTL" },
+          "description": {
+            "en": "Minutes before Docker stops a new sandbox. Docker starts cloud sandboxes with one hour when this is omitted.",
+            "zh-CN": "Docker 停止新沙箱前的分钟数。省略时，云沙箱默认运行一小时。"
+          },
+          "default": 360,
+          "min": 1,
+          "max": 10080,
+          "step": 1,
+          "unit": { "en": "min", "zh-CN": "分钟" }
+        },
+        {
+          "type": "section",
+          "title": { "en": "Tailscale", "zh-CN": "Tailscale" }
+        },
+        {
+          "key": "tailscaleAuthKey",
+          "type": "secret",
+          "title": { "en": "Pre-authorized auth key (optional)", "zh-CN": "预授权 Auth Key（可选）" },
+          "description": {
+            "en": "A dedicated reusable, ephemeral, pre-approved key joins each sandbox without a browser. Leave empty to show a one-time Tailscale pairing link instead. The key is passed only to tailscale up inside the remote sandbox.",
+            "zh-CN": "专用可复用、临时、预审批 Key 可让沙箱无需浏览器加入尾网。留空则显示一次性 Tailscale 配对链接。Key 只传递给远程沙箱内的 tailscale up。"
+          }
+        }
+      ],
+      "views": [
+        {
+          "id": "sandboxes",
+          "kind": "page",
+          "title": { "en": "Sandboxes", "zh-CN": "沙箱" },
+          "description": {
+            "en": "Docker Cloud Sandboxes, their lifecycle actions, Tailscale and Kettu host state.",
+            "zh-CN": "Docker 云沙箱、生命周期操作、Tailscale 和 Kettu 主机状态。"
+          },
+          "icon": "database",
+          "pane": true
+        },
+        {
+          "id": "create",
+          "kind": "page",
+          "title": { "en": "New sandbox", "zh-CN": "新建沙箱" },
+          "description": {
+            "en": "Create a cloud sandbox from kit refs over HTTPS and optionally clone a Git repository after setup.",
+            "zh-CN": "通过 HTTPS 从 kit 引用创建云沙箱，并在设置后可选克隆 Git 仓库。"
+          },
+          "icon": "plus",
+          "pane": true
+        },
+        {
+          "id": "sandbox",
+          "kind": "page",
+          "title": { "en": "Sandbox", "zh-CN": "沙箱" },
+          "description": {
+            "en": "One sandbox, its lifecycle actions, Tailscale state and confirmed Kettu pairing.",
+            "zh-CN": "单个沙箱、生命周期操作、Tailscale 状态和需确认的 Kettu 配对。"
+          },
+          "icon": "info"
+        }
+      ],
+      "actions": [
+        {
+          "id": "open",
+          "title": { "en": "Open SBX sandboxes", "zh-CN": "打开 SBX 沙箱" },
+          "description": { "en": "List and control Docker Cloud Sandboxes.", "zh-CN": "列出并管理 Docker 云沙箱。" },
+          "icon": "database"
+        },
+        {
+          "id": "create",
+          "title": { "en": "Create an SBX sandbox", "zh-CN": "创建 SBX 沙箱" },
+          "description": { "en": "Open the new-sandbox form.", "zh-CN": "打开新建沙箱表单。" },
+          "icon": "plus"
+        }
+      ],
+      "slots": [
+        {
+          "slot": "sidebar.page",
+          "id": "sandboxes",
+          "title": { "en": "SBX", "zh-CN": "SBX" },
+          "description": { "en": "Docker Cloud Sandboxes, Tailscale and Kettu hosts.", "zh-CN": "Docker 云沙箱、Tailscale 和 Kettu 主机。" },
+          "icon": "./sh.kettu/sandbox.svg",
+          "view": "sandboxes"
+        }
+      ]
+    }
+  }
+}
