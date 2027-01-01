@@ -3858,19 +3858,46 @@ var require_websocket_server = __commonJS({
 });
 
 // src/async.ts
+import { setTimeout as sleep } from "node:timers/promises";
+
+// src/errors.ts
+var SandboxAuthError = class extends Error {
+  constructor(message, options) {
+    super(message, options);
+    this.name = "SandboxAuthError";
+  }
+};
+
+// src/async.ts
 function timeoutSignal(signal, timeoutMs = 3e4) {
   const timeout = AbortSignal.timeout(timeoutMs);
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
-
-// src/auth.ts
-var DOCKER_TOKEN_URL = "https://hub.docker.com/v2/auth/token";
-var DockerAuthError = class extends Error {
-  constructor(message, options) {
-    super(message, options);
-    this.name = "DockerAuthError";
+async function pollUntil({
+  read,
+  attempts,
+  intervalMs,
+  signal,
+  timeoutMessage
+}) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const result = await read();
+      if (result !== void 0) {
+        return result;
+      }
+    } catch (cause) {
+      signal.throwIfAborted();
+      if (cause instanceof SandboxAuthError) {
+        throw cause;
+      }
+    }
+    await sleep(intervalMs, void 0, { signal });
   }
-};
+  throw new Error(timeoutMessage);
+}
+
+// src/oauth.ts
 function tokenExpiry(token, expiresIn) {
   const payload = token.split(".")[1];
   if (!payload) {
@@ -3879,8 +3906,10 @@ function tokenExpiry(token, expiresIn) {
   const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
   return new Date(claims.exp * 1e3);
 }
+
+// src/auth.ts
+var DOCKER_TOKEN_URL = "https://hub.docker.com/v2/auth/token";
 async function exchangeDockerToken(credentials, signal) {
-  signal?.throwIfAborted();
   const response = await fetch(DOCKER_TOKEN_URL, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -3908,7 +3937,7 @@ var DockerPatTokenSource = class {
     if (!credentials) {
       const reason = "Configure the Docker username and PAT in the panel";
       this.onLoginRequired(reason);
-      throw new DockerAuthError(reason);
+      throw new SandboxAuthError(reason);
     }
     try {
       return await exchangeDockerToken(credentials, signal);
@@ -3916,7 +3945,7 @@ var DockerPatTokenSource = class {
       signal?.throwIfAborted();
       const reason = "Docker PAT login failed; update the saved login";
       this.onLoginRequired(reason);
-      throw new DockerAuthError(reason, { cause });
+      throw new SandboxAuthError(reason, { cause });
     }
   }
 };
@@ -10711,7 +10740,7 @@ function resolveCloudAuth(options, hubLoginUrl) {
 }
 
 // src/client.ts
-import { setTimeout as sleep } from "node:timers/promises";
+import { setTimeout as sleep2 } from "node:timers/promises";
 function sandboxSummary(sandbox) {
   const info = sandbox.info();
   return { id: info.id, displayName: info.displayName, status: info.status };
@@ -10724,7 +10753,8 @@ function operationView(operation, map) {
   return {
     id: operation.resourceId,
     async wait(signal) {
-      return map(await operation.wait({ signal }));
+      const value = await operation.wait({ signal });
+      return map(value);
     }
   };
 }
@@ -10764,7 +10794,11 @@ var SbxClient = class {
     const operation = await this.client.sandboxes.beginDelete(id, { signal });
     return operationView(operation, () => void 0);
   }
-  async exec(id, cmd, signal) {
+  async exec({
+    id,
+    cmd,
+    signal
+  }) {
     const [file, ...args] = cmd;
     const sandbox = await this.get(id, signal);
     const execSignal = timeoutSignal(signal, 6e4);
@@ -10784,7 +10818,7 @@ var SbxClient = class {
         stderr += stderrDecoder.decode();
         return { exitCode: output.exited.exitCode, stdout, stderr };
       }
-      await sleep(500, void 0, { signal: execSignal });
+      await sleep2(500, void 0, { signal: execSignal });
     }
     throw new Error("Sandbox command timed out");
   }
@@ -10793,23 +10827,76 @@ var SbxClient = class {
   }
 };
 
-// src/tailscale.ts
-import { setTimeout as sleep2 } from "node:timers/promises";
-
-// src/names.ts
-function sanitizeHostname(name, fallback = "sandbox") {
-  if (!name) {
-    return fallback;
+// src/sandboxes.ts
+var SandboxController = class {
+  constructor(options) {
+    this.options = options;
   }
-  const cleaned = name.toLowerCase().replace(/[^a-z0-9]/g, "-").replace(/^-+/, "").slice(0, 20).replace(/-+$/, "");
-  return cleaned.length > 0 ? cleaned : fallback;
-}
+  options;
+  async refresh(signal) {
+    const sandboxes = await this.options.docker.list(signal);
+    await this.options.events.onUpdated(sandboxes);
+  }
+  async create(input, signal) {
+    const name = input.name.trim();
+    const operation = await this.options.docker.beginCreate({
+      ...input,
+      name,
+      kitRefs: input.kitRefs.map((kit) => ({ ...kit, ref: kit.ref.trim() }))
+    }, signal);
+    const id = operation.id;
+    this.inBackground(id, async (backgroundSignal) => {
+      await operation.wait(backgroundSignal);
+      await this.options.tailscale.configure({
+        client: this.options.docker,
+        id,
+        name,
+        signal: backgroundSignal
+      });
+      await this.refresh(backgroundSignal);
+    });
+    await this.refresh(signal);
+  }
+  async start(id, signal) {
+    const operation = await this.options.docker.beginStart(id, signal);
+    this.inBackground(id, async (backgroundSignal) => {
+      const sandbox = await operation.wait(backgroundSignal);
+      await this.options.tailscale.configure({
+        client: this.options.docker,
+        id,
+        name: sandbox.displayName ?? id,
+        signal: backgroundSignal
+      });
+      await this.refresh(backgroundSignal);
+    });
+    await this.refresh(signal);
+  }
+  async stop(id, signal) {
+    const operation = await this.options.docker.beginStop(id, signal);
+    this.refreshAfter(id, operation);
+    await this.refresh(signal);
+  }
+  async remove(id, signal) {
+    const operation = await this.options.docker.beginDelete(id, signal);
+    this.refreshAfter(id, operation);
+    await this.refresh(signal);
+  }
+  refreshAfter(id, operation) {
+    this.inBackground(id, async (signal) => {
+      await operation.wait(signal);
+      await this.refresh(signal);
+    });
+  }
+  inBackground(sandboxId, work) {
+    void work(AbortSignal.timeout(10 * 60 * 1e3)).catch((cause) => {
+      this.options.events.onError(sandboxId, cause);
+    });
+  }
+};
 
-// src/tailscale.ts
+// src/tailscale-api.ts
 var TAILSCALE_API = "https://api.tailscale.com/api/v2";
-var TAILSCALE_SOCKET = "/var/run/tailscale/tailscaled.sock";
-async function requestTailscaleToken(credentials, signal) {
-  signal?.throwIfAborted();
+async function requestToken(credentials, signal) {
   const response = await fetch(`${TAILSCALE_API}/oauth/token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -10829,61 +10916,47 @@ async function requestTailscaleToken(credentials, signal) {
     expiresAt: tokenExpiry(data.access_token, data.expires_in)
   };
 }
-var TailscaleService = class {
-  constructor(options) {
-    this.options = options;
-  }
-  options;
+var TailscaleApi = class {
   cached;
-  async configure(client2, id, name, signal) {
-    const installed = await client2.exec(id, [
-      "sh",
-      "-c",
-      "command -v tailscale >/dev/null 2>&1"
-    ], signal);
-    if (installed.exitCode !== 0) {
-      return;
-    }
-    const status = await this.waitForTailscale(client2, id, signal);
-    if (/"BackendState"\s*:\s*"Running"/.test(status)) {
-      this.options.events.onConnected(id);
-      return;
-    }
-    const credentials = await this.options.credentials();
-    const hostname = sanitizeHostname(name);
-    const upArgs = [
-      "tailscale",
-      `--socket=${TAILSCALE_SOCKET}`,
-      "up",
-      `--hostname=${hostname}`,
-      "--accept-dns=false",
-      "--netfilter-mode=off"
-    ];
-    if (credentials) {
-      const authKey = await this.mintAuthKey(credentials, name, signal);
-      const result2 = await client2.exec(id, [...upArgs, `--auth-key=${authKey}`], signal);
-      if (result2.exitCode !== 0) {
-        const detail = `${result2.stderr}${result2.stdout}`.replaceAll(authKey, "<redacted>").trim();
-        throw new Error(`Tailscale automatic login failed (exit ${result2.exitCode})${detail ? `: ${detail}` : ""}`);
-      }
-      this.options.events.onConnected(id);
-      return;
-    }
-    const script = `nohup tailscale --socket=${TAILSCALE_SOCKET} up --hostname=${hostname} --accept-dns=false --netfilter-mode=off >/tmp/tailscale.log 2>&1 </dev/null &`;
-    const result = await client2.exec(id, ["sh", "-c", script], signal);
-    if (result.exitCode !== 0) {
-      throw new Error("Tailscale login could not be started");
-    }
-    await this.watchLogin(client2, id, signal);
+  async mintAuthKey({
+    credentials,
+    name,
+    signal
+  }) {
+    const data = await this.post({
+      credentials,
+      path: `/tailnet/${encodeURIComponent(credentials.tailnet || "-")}/keys`,
+      body: {
+        capabilities: {
+          devices: {
+            create: {
+              reusable: false,
+              ephemeral: true,
+              preauthorized: true,
+              tags: ["tag:sandbox"]
+            }
+          }
+        },
+        expirySeconds: 3600,
+        description: `sbx-orca ${name}`
+      },
+      signal
+    });
+    return data.key;
   }
   async token(credentials, signal) {
     if (this.cached && this.cached.expiresAt.getTime() > Date.now() + 6e4) {
       return this.cached.value;
     }
-    this.cached = await requestTailscaleToken(credentials, signal);
+    this.cached = await requestToken(credentials, signal);
     return this.cached.value;
   }
-  async api(credentials, path, body, signal) {
+  async post({
+    credentials,
+    path,
+    body,
+    signal
+  }) {
     const send2 = async () => fetch(`${TAILSCALE_API}${path}`, {
       method: "POST",
       headers: {
@@ -10903,138 +10976,158 @@ var TailscaleService = class {
     }
     return response.json();
   }
-  async mintAuthKey(credentials, name, signal) {
-    const data = await this.api(
-      credentials,
-      `/tailnet/${encodeURIComponent(credentials.tailnet || "-")}/keys`,
-      {
-        capabilities: {
-          devices: {
-            create: {
-              reusable: false,
-              ephemeral: true,
-              preauthorized: true,
-              tags: ["tag:sandbox"]
-            }
-          }
-        },
-        expirySeconds: 3600,
-        description: `sbx-orca ${name}`
-      },
+};
+
+// src/names.ts
+function sanitizeHostname(name) {
+  const hostname = name.toLowerCase().replace(/[^a-z0-9]/g, "-").replace(/^-+/, "").slice(0, 20).replace(/-+$/, "");
+  return hostname || "sandbox";
+}
+
+// src/tailscale.ts
+var TAILSCALE_SOCKET = "/var/run/tailscale/tailscaled.sock";
+function createUpArgs(name) {
+  return [
+    "tailscale",
+    `--socket=${TAILSCALE_SOCKET}`,
+    "up",
+    `--hostname=${sanitizeHostname(name)}`,
+    "--accept-dns=false",
+    "--netfilter-mode=off"
+  ];
+}
+function waitForStatus({ client: client2, id, signal }) {
+  return pollUntil({
+    attempts: 60,
+    intervalMs: 5e3,
+    signal,
+    timeoutMessage: "Tailscale did not become ready in the sandbox",
+    read: async () => {
+      const result = await client2.exec({
+        id,
+        cmd: ["tailscale", `--socket=${TAILSCALE_SOCKET}`, "status", "--json"],
+        signal
+      });
+      if (result.exitCode !== 0) {
+        return void 0;
+      }
+      const status = JSON.parse(result.stdout);
+      return status.BackendState === "NeedsLogin" || status.BackendState === "Running" ? status : void 0;
+    }
+  });
+}
+var TailscaleService = class {
+  constructor(options) {
+    this.options = options;
+  }
+  options;
+  async configure({
+    client: client2,
+    id,
+    name,
+    signal
+  }) {
+    const installed = await client2.exec({
+      id,
+      cmd: ["sh", "-c", "command -v tailscale >/dev/null 2>&1"],
       signal
-    );
-    return data.key;
-  }
-  async waitForTailscale(client2, id, signal) {
-    for (let attempt = 0; attempt < 60; attempt += 1) {
-      try {
-        const result = await client2.exec(id, [
-          "tailscale",
-          `--socket=${TAILSCALE_SOCKET}`,
-          "status",
-          "--json"
-        ], signal);
-        if (result.exitCode === 0 && /"BackendState"\s*:\s*"(?:NeedsLogin|Running)"/.test(result.stdout)) {
-          return result.stdout;
-        }
-      } catch (cause) {
-        signal.throwIfAborted();
-        if (cause instanceof DockerAuthError) {
-          throw cause;
-        }
-      }
-      await sleep2(5e3, void 0, { signal });
+    });
+    if (installed.exitCode !== 0) {
+      return;
     }
-    throw new Error("Tailscale did not become ready in the sandbox");
-  }
-  async watchLogin(client2, id, signal) {
-    for (let attempt = 0; attempt < 36; attempt += 1) {
-      try {
-        const result = await client2.exec(id, ["sh", "-c", "cat /tmp/tailscale.log 2>/dev/null"], signal);
-        const match = result.stdout.match(/https:\/\/login\.tailscale\.com\/\S+/);
-        if (match) {
-          this.options.events.onLogin(match[0], id);
-          return;
-        }
-      } catch (cause) {
-        signal.throwIfAborted();
-        if (cause instanceof DockerAuthError) {
-          throw cause;
-        }
-      }
-      await sleep2(5e3, void 0, { signal });
+    const status = await waitForStatus({ client: client2, id, signal });
+    if (status.BackendState === "Running") {
+      this.options.events.onConnected(id);
+      return;
     }
-    throw new Error("Tailscale login link did not appear");
+    const credentials = await this.options.credentials();
+    if (credentials) {
+      await this.join({ client: client2, id, name, credentials, signal });
+      return;
+    }
+    await this.startManualLogin({ client: client2, id, name, signal });
+  }
+  async join({
+    client: client2,
+    id,
+    name,
+    credentials,
+    signal
+  }) {
+    const authKey = await this.options.api.mintAuthKey({ credentials, name, signal });
+    const result = await client2.exec({
+      id,
+      cmd: [...createUpArgs(name), `--auth-key=${authKey}`],
+      signal
+    });
+    if (result.exitCode !== 0) {
+      const detail = `${result.stderr}${result.stdout}`.replaceAll(authKey, "<redacted>").trim();
+      throw new Error(`Tailscale automatic login failed (exit ${result.exitCode})${detail ? `: ${detail}` : ""}`);
+    }
+    this.options.events.onConnected(id);
+  }
+  async startManualLogin({ client: client2, id, name, signal }) {
+    const result = await client2.exec({
+      id,
+      cmd: [
+        "sh",
+        "-c",
+        'nohup "$@" >/tmp/tailscale.log 2>&1 </dev/null &',
+        "sh",
+        ...createUpArgs(name)
+      ],
+      signal
+    });
+    if (result.exitCode !== 0) {
+      throw new Error("Tailscale login could not be started");
+    }
+    const url = await pollUntil({
+      attempts: 36,
+      intervalMs: 5e3,
+      signal,
+      timeoutMessage: "Tailscale login link did not appear",
+      read: async () => {
+        const output = await client2.exec({
+          id,
+          cmd: ["sh", "-c", "cat /tmp/tailscale.log 2>/dev/null"],
+          signal
+        });
+        return output.stdout.match(/https:\/\/login\.tailscale\.com\/\S+/)?.[0];
+      }
+    });
+    this.options.events.onLogin(url, id);
   }
 };
 
-// adapters/orca/worker/main.ts
+// adapters/orca/worker/auth-store.ts
 var AUTH_CONFIG_KEY = "authConfig";
 var DOCKER_PAT_KEY = "dockerPat";
 var TAILSCALE_SECRET_KEY = "tailscaleClientSecret";
-var OPERATION_TIMEOUT_MS = 10 * 60 * 1e3;
-async function activate(orca) {
-  let docker;
-  let tailscale;
-  const secretProtection = async () => {
-    if (!orca.host.has("secrets.protection")) {
-      return "unavailable";
-    }
-    try {
-      return (await orca.host.call("secrets.protection")).status;
-    } catch {
-      return "unavailable";
-    }
-  };
-  const readAuthConfig = async () => {
-    const record = await orca.storage.get(AUTH_CONFIG_KEY);
-    return {
-      dockerUsername: record?.dockerUsername ?? "",
-      tailnet: record?.tailnet || "-",
-      tailscaleClientId: record?.tailscaleClientId ?? ""
-    };
-  };
-  const readDockerCredentials = async () => {
-    const config = await readAuthConfig();
-    const pat = await orca.secrets.get(DOCKER_PAT_KEY);
+var OrcaAuthStore = class {
+  constructor(orca) {
+    this.orca = orca;
+  }
+  orca;
+  async dockerCredentials() {
+    const config = await this.readConfig();
+    const pat = await this.orca.secrets.get(DOCKER_PAT_KEY);
     return config.dockerUsername && pat ? { username: config.dockerUsername, pat } : void 0;
-  };
-  const readTailscaleCredentials = async () => {
-    const config = await readAuthConfig();
-    const clientSecret = await orca.secrets.get(TAILSCALE_SECRET_KEY);
+  }
+  async tailscaleCredentials() {
+    const config = await this.readConfig();
+    const clientSecret = await this.orca.secrets.get(TAILSCALE_SECRET_KEY);
     return config.tailscaleClientId && clientSecret ? {
       tailnet: config.tailnet,
       clientId: config.tailscaleClientId,
       clientSecret
     } : void 0;
-  };
-  const getDocker = () => {
-    docker ??= new SbxClient(new DockerPatTokenSource(
-      readDockerCredentials,
-      (reason) => orca.panels.post("sbx.dockerLoginRequired", { reason })
-    ));
-    return docker;
-  };
-  const getTailscale = () => {
-    tailscale ??= new TailscaleService({
-      credentials: readTailscaleCredentials,
-      events: {
-        onLogin: (url, sandboxId) => orca.panels.post("sbx.tailscaleLogin", { url, sandboxId }),
-        onConnected: (sandboxId) => orca.panels.post("sbx.tailscaleConnected", { sandboxId })
-      }
-    });
-    return tailscale;
-  };
-  const resetClients = () => {
-    docker = void 0;
-    tailscale = void 0;
-  };
-  const authStatus = async () => {
-    const config = await readAuthConfig();
+  }
+  async status() {
+    const config = await this.readConfig();
     const [dockerPat, tailscaleClientSecret, protection] = await Promise.all([
-      orca.secrets.get(DOCKER_PAT_KEY),
-      orca.secrets.get(TAILSCALE_SECRET_KEY),
-      secretProtection()
+      this.orca.secrets.get(DOCKER_PAT_KEY),
+      this.orca.secrets.get(TAILSCALE_SECRET_KEY),
+      this.protection()
     ]);
     return {
       ...config,
@@ -11042,45 +11135,19 @@ async function activate(orca) {
       tailscaleConfigured: Boolean(config.tailscaleClientId && tailscaleClientSecret),
       protection
     };
-  };
-  const refresh = async (signal) => {
-    const sandboxes = await getDocker().list(signal);
-    await orca.storage.set("sandboxes", sandboxes);
-    orca.panels.post("sbx.updated", { sandboxes });
-  };
-  const reportError = (cause, sandboxId) => {
-    if (cause instanceof DockerAuthError) {
-      return;
-    }
-    orca.panels.post("sbx.operationError", {
-      sandboxId,
-      message: String(cause)
-    });
-  };
-  const inBackground = (sandboxId, work) => {
-    void work(AbortSignal.timeout(OPERATION_TIMEOUT_MS)).catch((cause) => {
-      reportError(cause, sandboxId);
-    });
-  };
-  orca.panels.handle("sbx.auth.status", async () => authStatus());
-  orca.panels.handle("sbx.auth.configure", async ({
-    dockerUsername,
-    dockerPat,
-    tailnet,
-    tailscaleClientId,
-    tailscaleClientSecret
-  }, { signal }) => {
-    if (await secretProtection() !== "os-keyring") {
+  }
+  async save(input, signal) {
+    if (await this.protection() !== "os-keyring") {
       throw new Error("Orca's OS keyring is unavailable; unlock it before saving credentials");
     }
-    const previous = await readAuthConfig();
+    const previous = await this.readConfig();
     const config = {
-      dockerUsername: dockerUsername.trim() || previous.dockerUsername,
-      tailnet: tailnet.trim() || previous.tailnet || "-",
-      tailscaleClientId: tailscaleClientId.trim() || previous.tailscaleClientId
+      dockerUsername: input.dockerUsername.trim() || previous.dockerUsername,
+      tailnet: input.tailnet.trim() || previous.tailnet || "-",
+      tailscaleClientId: input.tailscaleClientId.trim() || previous.tailscaleClientId
     };
-    const pat = dockerPat.trim() || await orca.secrets.get(DOCKER_PAT_KEY);
-    const clientSecret = tailscaleClientSecret.trim() || await orca.secrets.get(TAILSCALE_SECRET_KEY);
+    const pat = input.dockerPat.trim() || await this.orca.secrets.get(DOCKER_PAT_KEY);
+    const clientSecret = input.tailscaleClientSecret.trim() || await this.orca.secrets.get(TAILSCALE_SECRET_KEY);
     if (!config.dockerUsername || !pat) {
       throw new Error("Docker username and PAT are required");
     }
@@ -11093,78 +11160,109 @@ async function activate(orca) {
       signal.throwIfAborted();
       throw new Error("Docker PAT login failed; check the username, PAT, and its scopes", { cause });
     }
-    await orca.secrets.set(DOCKER_PAT_KEY, pat);
-    await orca.secrets.set(TAILSCALE_SECRET_KEY, clientSecret);
-    await orca.storage.set(AUTH_CONFIG_KEY, config);
-    resetClients();
-    return authStatus();
+    await this.orca.secrets.set(DOCKER_PAT_KEY, pat);
+    await this.orca.secrets.set(TAILSCALE_SECRET_KEY, clientSecret);
+    await this.orca.storage.set(AUTH_CONFIG_KEY, config);
+    return this.status();
+  }
+  async clear() {
+    await Promise.all([
+      this.orca.secrets.delete(DOCKER_PAT_KEY),
+      this.orca.secrets.delete(TAILSCALE_SECRET_KEY),
+      this.orca.storage.delete(AUTH_CONFIG_KEY)
+    ]);
+    return this.status();
+  }
+  async readConfig() {
+    const record = await this.orca.storage.get(AUTH_CONFIG_KEY);
+    return {
+      dockerUsername: record?.dockerUsername ?? "",
+      tailnet: record?.tailnet || "-",
+      tailscaleClientId: record?.tailscaleClientId ?? ""
+    };
+  }
+  async protection() {
+    if (!this.orca.host.has("secrets.protection")) {
+      return "unavailable";
+    }
+    try {
+      return (await this.orca.host.call("secrets.protection")).status;
+    } catch {
+      return "unavailable";
+    }
+  }
+};
+
+// adapters/orca/worker/main.ts
+async function activate(orca) {
+  const auth = new OrcaAuthStore(orca);
+  function createController() {
+    const docker = new SbxClient(new DockerPatTokenSource(
+      () => auth.dockerCredentials(),
+      (reason) => orca.panels.post("sbx.dockerLoginRequired", { reason })
+    ));
+    const tailscale = new TailscaleService({
+      api: new TailscaleApi(),
+      credentials: () => auth.tailscaleCredentials(),
+      events: {
+        onLogin: (url, sandboxId) => orca.panels.post("sbx.tailscaleLogin", { url, sandboxId }),
+        onConnected: (sandboxId) => orca.panels.post("sbx.tailscaleConnected", { sandboxId })
+      }
+    });
+    return new SandboxController({
+      docker,
+      tailscale,
+      events: {
+        onUpdated: async (sandboxes) => {
+          await orca.storage.set("sandboxes", sandboxes);
+          orca.panels.post("sbx.updated", { sandboxes });
+        },
+        onError: (sandboxId, cause) => {
+          if (cause instanceof SandboxAuthError) {
+            return;
+          }
+          orca.panels.post("sbx.operationError", {
+            sandboxId,
+            message: String(cause)
+          });
+        }
+      }
+    });
+  }
+  let controller = createController();
+  orca.panels.handle("sbx.auth.status", () => auth.status());
+  orca.panels.handle("sbx.auth.configure", async (input, { signal }) => {
+    const status = await auth.save(input, signal);
+    controller = createController();
+    return status;
   });
   orca.panels.handle("sbx.auth.clear", async () => {
-    await Promise.all([
-      orca.secrets.delete(DOCKER_PAT_KEY),
-      orca.secrets.delete(TAILSCALE_SECRET_KEY),
-      orca.storage.delete(AUTH_CONFIG_KEY)
-    ]);
-    resetClients();
-    return authStatus();
+    const status = await auth.clear();
+    controller = createController();
+    return status;
   });
   orca.panels.handle("sbx.refresh", async (_input, { signal }) => {
-    await refresh(signal);
+    await controller.refresh(signal);
     return { ok: true };
   });
   orca.panels.handle("sbx.create", async ({ name, kitRefs, ttlSeconds }, { signal }) => {
-    const clean = name.trim();
-    const kits = kitRefs.map((ref) => ({ ref: ref.trim() }));
-    const client2 = getDocker();
-    const operation = await client2.beginCreate({
-      name: clean,
-      kitRefs: kits,
+    await controller.create({
+      name,
+      kitRefs: kitRefs.map((ref) => ({ ref })),
       ttlSeconds
     }, signal);
-    const id = operation.id;
-    inBackground(id, async (backgroundSignal) => {
-      await operation.wait(backgroundSignal);
-      await getTailscale().configure(client2, id, clean, backgroundSignal);
-      await refresh(backgroundSignal);
-    });
-    await refresh(signal);
     return { ok: true };
   });
   orca.panels.handle("sbx.start", async ({ id }, { signal }) => {
-    const sandboxId = id;
-    const client2 = getDocker();
-    const operation = await client2.beginStart(sandboxId, signal);
-    inBackground(sandboxId, async (backgroundSignal) => {
-      const sandbox = await operation.wait(backgroundSignal);
-      await getTailscale().configure(
-        client2,
-        sandboxId,
-        sandbox.displayName ?? sandboxId,
-        backgroundSignal
-      );
-      await refresh(backgroundSignal);
-    });
-    await refresh(signal);
+    await controller.start(id, signal);
     return { ok: true };
   });
   orca.panels.handle("sbx.stop", async ({ id }, { signal }) => {
-    const sandboxId = id;
-    const operation = await getDocker().beginStop(sandboxId, signal);
-    inBackground(sandboxId, async (backgroundSignal) => {
-      await operation.wait(backgroundSignal);
-      await refresh(backgroundSignal);
-    });
-    await refresh(signal);
+    await controller.stop(id, signal);
     return { ok: true };
   });
   orca.panels.handle("sbx.remove", async ({ id }, { signal }) => {
-    const sandboxId = id;
-    const operation = await getDocker().beginDelete(sandboxId, signal);
-    inBackground(sandboxId, async (backgroundSignal) => {
-      await operation.wait(backgroundSignal);
-      await refresh(backgroundSignal);
-    });
-    await refresh(signal);
+    await controller.remove(id, signal);
     return { ok: true };
   });
 }

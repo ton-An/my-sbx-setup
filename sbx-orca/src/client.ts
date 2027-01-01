@@ -7,13 +7,19 @@ import type {
   TokenSource,
 } from "@docker/sandbox-sdk";
 import { timeoutSignal } from "./async.js";
-import type { KitRef } from "./kits.js";
+
+export interface KitRef {
+  readonly ref: string;
+  readonly args?: Readonly<Record<string, string>>;
+}
 
 export type SbxSandbox = {
-  id: string;
-  displayName?: string;
-  status: string;
+  readonly id: string;
+  readonly displayName?: string;
+  readonly status: string;
 };
+
+export type SbxCommand = readonly [string, ...string[]];
 
 export interface SbxOperation<T> {
   readonly id: string;
@@ -21,15 +27,15 @@ export interface SbxOperation<T> {
 }
 
 export interface CreateSbxSandboxInput {
-  name: string;
-  kitRefs: readonly KitRef[];
-  ttlSeconds?: number;
+  readonly name: string;
+  readonly kitRefs: readonly KitRef[];
+  readonly ttlSeconds?: number;
 }
 
 export interface SbxExecResult {
-  exitCode: number;
-  stdout: string;
-  stderr: string;
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
 }
 
 function sandboxSummary(sandbox: Sandbox): SbxSandbox {
@@ -49,7 +55,8 @@ function operationView<T, R>(
   return {
     id: operation.resourceId,
     async wait(signal?: AbortSignal): Promise<R> {
-      return map(await operation.wait({ signal }));
+      const value = await operation.wait({ signal });
+      return map(value);
     },
   };
 }
@@ -100,11 +107,15 @@ export class SbxClient {
     return operationView(operation, () => undefined);
   }
 
-  async exec(
-    id: string,
-    cmd: readonly [string, ...string[]],
-    signal?: AbortSignal,
-  ): Promise<SbxExecResult> {
+  async exec({
+    id,
+    cmd,
+    signal,
+  }: {
+    readonly id: string;
+    readonly cmd: SbxCommand;
+    readonly signal?: AbortSignal;
+  }): Promise<SbxExecResult> {
     const [file, ...args] = cmd;
     const sandbox = await this.get(id, signal);
     const execSignal = timeoutSignal(signal, 60000);

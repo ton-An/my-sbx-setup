@@ -1,43 +1,19 @@
 import type { Token, TokenSource } from "@docker/sandbox-sdk";
 import { timeoutSignal } from "./async.js";
+import { SandboxAuthError } from "./errors.js";
+import { tokenExpiry, type OAuthTokenResponse } from "./oauth.js";
 
 const DOCKER_TOKEN_URL = "https://hub.docker.com/v2/auth/token";
 
 export interface DockerCredentials {
-  username: string;
-  pat: string;
-}
-
-export interface OAuthTokenResponse {
-  access_token: string;
-  expires_in: number;
-}
-
-interface JwtClaims {
-  exp: number;
-}
-
-export class DockerAuthError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options);
-    this.name = "DockerAuthError";
-  }
-}
-
-export function tokenExpiry(token: string, expiresIn: number): Date {
-  const payload = token.split(".")[1];
-  if (!payload) {
-    return new Date(Date.now() + expiresIn * 1000);
-  }
-  const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as JwtClaims;
-  return new Date(claims.exp * 1000);
+  readonly username: string;
+  readonly pat: string;
 }
 
 export async function exchangeDockerToken(
   credentials: DockerCredentials,
   signal?: AbortSignal,
 ): Promise<Token> {
-  signal?.throwIfAborted();
   const response = await fetch(DOCKER_TOKEN_URL, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -65,7 +41,7 @@ export class DockerPatTokenSource implements TokenSource {
     if (!credentials) {
       const reason = "Configure the Docker username and PAT in the panel";
       this.onLoginRequired(reason);
-      throw new DockerAuthError(reason);
+      throw new SandboxAuthError(reason);
     }
     try {
       return await exchangeDockerToken(credentials, signal);
@@ -73,7 +49,7 @@ export class DockerPatTokenSource implements TokenSource {
       signal?.throwIfAborted();
       const reason = "Docker PAT login failed; update the saved login";
       this.onLoginRequired(reason);
-      throw new DockerAuthError(reason, { cause });
+      throw new SandboxAuthError(reason, { cause });
     }
   }
 }

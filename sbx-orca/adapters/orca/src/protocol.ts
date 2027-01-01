@@ -1,27 +1,23 @@
-export type SbxSandbox = {
-  id: string;
-  displayName?: string;
-  status: string;
-};
+import type { SbxSandbox } from "../../../src/client.js";
+
+export type { SbxSandbox } from "../../../src/client.js";
 
 export interface SbxAuthInput {
-  dockerUsername: string;
-  dockerPat: string;
-  tailnet: string;
-  tailscaleClientId: string;
-  tailscaleClientSecret: string;
+  readonly dockerUsername: string;
+  readonly dockerPat: string;
+  readonly tailnet: string;
+  readonly tailscaleClientId: string;
+  readonly tailscaleClientSecret: string;
 }
 
 export interface SbxAuthStatus {
-  dockerUsername: string;
-  tailnet: string;
-  tailscaleClientId: string;
-  dockerConfigured: boolean;
-  tailscaleConfigured: boolean;
-  protection: "os-keyring" | "unavailable";
+  readonly dockerUsername: string;
+  readonly tailnet: string;
+  readonly tailscaleClientId: string;
+  readonly dockerConfigured: boolean;
+  readonly tailscaleConfigured: boolean;
+  readonly protection: "os-keyring" | "unavailable";
 }
-
-export {}
 
 declare module "orca" {
   interface PluginRequests {
