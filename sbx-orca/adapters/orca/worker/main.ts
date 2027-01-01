@@ -1,11 +1,19 @@
 import type { OrcaWorkerApi } from "orca/worker";
 import { DockerPatTokenSource } from "../../../src/auth.js";
 import { SbxClient } from "../../../src/client.js";
-import { SandboxAuthError } from "../../../src/errors.js";
+import { errorMessage, SandboxAuthError } from "../../../src/errors.js";
 import { SandboxController } from "../../../src/sandboxes.js";
 import { TailscaleApi } from "../../../src/tailscale-api.js";
 import { TailscaleService } from "../../../src/tailscale.js";
 import { OrcaAuthStore } from "./auth-store.js";
+
+async function respond<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (cause) {
+    throw new Error(errorMessage(cause), { cause });
+  }
+}
 
 export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   const auth = new OrcaAuthStore(orca);
@@ -36,7 +44,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
           }
           orca.panels.post("sbx.operationError", {
             sandboxId,
-            message: String(cause),
+            message: errorMessage(cause),
           });
         },
       },
@@ -59,32 +67,32 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     return status;
   });
 
-  orca.panels.handle("sbx.refresh", async (_input, { signal }) => {
+  orca.panels.handle("sbx.refresh", (_input, { signal }) => respond(async () => {
     await controller.refresh(signal);
     return { ok: true };
-  });
+  }));
 
-  orca.panels.handle("sbx.create", async ({ name, kitRefs, ttlSeconds }, { signal }) => {
+  orca.panels.handle("sbx.create", ({ name, kitRefs, ttlSeconds }, { signal }) => respond(async () => {
     await controller.create({
       name,
       kitRefs: kitRefs.map((ref) => ({ ref })),
       ttlSeconds,
     }, signal);
     return { ok: true };
-  });
+  }));
 
-  orca.panels.handle("sbx.start", async ({ id }, { signal }) => {
+  orca.panels.handle("sbx.start", ({ id }, { signal }) => respond(async () => {
     await controller.start(id, signal);
     return { ok: true };
-  });
+  }));
 
-  orca.panels.handle("sbx.stop", async ({ id }, { signal }) => {
+  orca.panels.handle("sbx.stop", ({ id }, { signal }) => respond(async () => {
     await controller.stop(id, signal);
     return { ok: true };
-  });
+  }));
 
-  orca.panels.handle("sbx.remove", async ({ id }, { signal }) => {
+  orca.panels.handle("sbx.remove", ({ id }, { signal }) => respond(async () => {
     await controller.remove(id, signal);
     return { ok: true };
-  });
+  }));
 }
