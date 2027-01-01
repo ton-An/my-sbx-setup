@@ -1,6 +1,11 @@
 name: Publish Orca sandbox kits
 
 on:
+    push:
+        branches: [main]
+        paths:
+            - "sbx-orca/kits/**"
+            - ".github/workflows/publish-orca-kits.yml"
     workflow_dispatch:
 
 permissions:
