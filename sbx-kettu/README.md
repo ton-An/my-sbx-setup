@@ -1,49 +1,79 @@
-Control Docker Cloud Sandboxes from Kettu over the HTTPS API. Create, start, stop and delete sandboxes, then join Tailscale automatically with a pre-authorized key or show a one-time pairing link.
+# SBX Kettu plugin
 
-What you get
+Control Docker Cloud Sandboxes from Kettu over the HTTPS API. Create, start, stop and delete sandboxes, join Tailscale, prepare a real headless Kettu host inside the sandbox, and optionally clone a Git repository.
+
+## What you get
+
 - A Sandboxes page in Kettu's sidebar with every cloud sandbox and its state.
-- A New sandbox form for the name, kit refs and TTL.
+- A New sandbox form for the name, kit refs, TTL and an optional Git repository URL.
 - Start, stop, delete, refresh and detail actions on every sandbox.
-- Automatic Tailscale setup after create and start, and a Tailscale action to run it again.
+- Automatic Tailscale and Kettu host setup after create and start, plus a Retry setup action.
 - The sandbox's Tailscale DNS name once connected.
-- A clickable one-time Tailscale pairing link when no auth key is configured.
+- A one-time Tailscale pairing link when no pre-authorized auth key is configured.
+- A confirmed Pair with Kettu action and a one-time Kettu pairing link.
 - English and Simplified Chinese UI text.
 
-Light by design
+## Real Kettu integration
+
+The plugin itself runs inside your existing Kettu app. The default `vibe-kettu` kit runs a second, headless Kettu host inside the cloud sandbox so that Kettu can open a remote Vibe session there.
+
+1. Create a sandbox. With a pre-authorized Tailscale key, tailnet join and Kettu host preparation happen automatically. Without a key, approve the displayed Tailscale link and then choose Retry setup.
+2. Once Tailscale is connected and the Kettu host is ready, open the sandbox detail page and choose Pair with Kettu.
+3. Confirm the prompt. Kettu's `--yes` mode automatically approves one device with its default name, so only continue for your own device.
+4. Copy the one-time link into Kettu under Settings › Hosts › Add computer. The link expires after five minutes and is kept only in plugin memory for display.
+5. Open the sandbox under Kettu Hosts and start a Vibe session.
+
+Kettu listens on `127.0.0.1:4567` inside the sandbox. Tailscale Serve publishes only that port to your private tailnet. There is no public listener, public ingress, relay or funnel.
+
+## Light by design
+
 - One JavaScript plugin in Kettu's QuickJS WebAssembly sandbox.
-- No native helper, worker, host shell, local sbx CLI, SSH, filesystem, relay or inbound listener.
-- No process.run permission and no agent tools permission.
-- Only two network permissions: network:hub.docker.com and network:public-api.docker.com.
-- The Docker PAT goes only to hub.docker.com for a short-lived bearer token. That bearer token goes only to public-api.docker.com.
-- The PAT, bearer token and Tailscale auth key are never written to plugin storage. The bearer token is cached in memory only.
-- Tailscale commands run inside the remote sandbox through Docker's process API. No command runs on the Kettu host.
-- The default kits are docker.io/sbx/vibe:2.25.5 and docker.io/antonswebfabrik/tailscale:3.1.4. They run Vibe without the Orca server.
-- Docker Cloud currently accepts the official Vibe 2.25.5 kit from Docker Hub. This repository's newer Vibe kit is on GHCR, which the cloud refuses; use a newer kit only after publishing it or a set containing it to an allowed registry such as Docker Hub.
-- The create form upgrades the previous shell-plus-Tailscale default to Vibe automatically. Custom kit refs are preserved, and the plugin never changes your settings itself.
+- No native helper, worker, host shell, local `sbx` CLI, SSH, filesystem, relay or inbound listener on the Kettu host.
+- No `process.run` permission and no agent tools permission.
+- Exactly two network permissions: `network:hub.docker.com` and `network:public-api.docker.com`.
+- The Docker PAT goes only to `hub.docker.com` for a short-lived bearer token. That bearer token goes only to `public-api.docker.com` and is cached in memory only.
+- The PAT, bearer token, Tailscale auth key and pairing links are never written to plugin storage.
+- Tailscale, Kettu and Git commands run inside the remote sandbox through Docker's process API. No command runs on the Kettu host.
+- The default kit is `docker.io/antonswebfabrik/vibe-kettu:latest`, a merged set containing Vibe, Vibe config, the Kettu host and Tailscale. It does not include Orca, VS Code Tunnel or Vibe Chat.
+- Previous shell/Vibe-plus-Tailscale defaults upgrade to `vibe-kettu` automatically. Custom kit refs are preserved, and the plugin never changes your settings itself.
 
-Set it up
-1. In Kettu, open Marketplace › Installed › Plugins › Add plugin and choose this sbx-kettu folder. For a published plugin, use Marketplace › Publish with this GitHub repository and the sbx-kettu folder.
-2. Open the plugin settings. Enter your Docker username and a personal access token with Cloud Sandboxes access (sandbox:use). Add Repo Read-only too if you use private kits.
-3. Optionally enter a dedicated Tailscale auth key. For automatic join, make it reusable, ephemeral and pre-approved, and restrict it to a tag such as tag:ai-sandbox. Leave it empty to get a pairing link instead.
-4. Adjust the default kit refs and TTL if needed. A Tailscale kit must install tailscale and tailscaled, with tailscaled listening on /var/run/tailscale/tailscaled.sock. The default Tailscale mixin does this in userspace mode.
+The publication workflow must successfully publish `kettu-host` and the merged `vibe-kettu` set before the new default can be used. Component kits remain on GHCR; the merged set is published to Docker Hub because Docker Cloud refuses GHCR-only refs.
 
-Use
-Open SBX in the sidebar. Choose New sandbox, enter a name and choose Create. Creation and Tailscale setup continue in the background; the page refreshes while it is open. Use the row menu or the detail page to start, stop, delete or retry Tailscale setup.
+## Set it up
 
-Without an auth key, the Tailscale section shows a one-time https://login.tailscale.com/a/... link. Open it and approve the device. The plugin reads the link through Docker's API and then stops the remote tailscale up process. With an auth key, no browser step appears and the connected Tailscale DNS name is shown instead.
+1. In Kettu, open Marketplace › Installed › Plugins › Add plugin and choose this `sbx-kettu` folder. For a published plugin, use Marketplace › Publish with this GitHub repository and the `sbx-kettu` folder.
+2. Open the plugin settings. Enter your Docker username and a personal access token with Cloud Sandboxes access (`sandbox:use`). Add Repo Read-only too if you use private kits.
+3. Optionally enter a dedicated Tailscale auth key. For automatic join, make it reusable, ephemeral and pre-approved, and restrict it to a tag such as `tag:ai-sandbox`. Leave it empty to get a pairing link instead.
+4. Adjust the default kit refs and TTL if needed. A Tailscale kit must install `tailscale` and `tailscaled`, with tailscaled listening on `/var/run/tailscale/tailscaled.sock`. The default Tailscale mixin does this in userspace mode.
 
-Use from the Kettu app and paired clients
-The plugin runs inside Kettu, not in kettu-relay. Kettu's normal paired desktop, web and mobile clients can use its views through the connection you already configured: LAN, Tailscale, SSH or a self-hosted Kettu relay. The plugin adds no relay of its own and opens no port. Operations need the Kettu host and plugin to be running; there is no always-on host worker.
+## Use
 
-Scope and security notes
-- This plugin uses Docker's experimental cloud /v0 HTTPS API. It does not use the local daemon, whose Unix socket would require a host helper. API fields may change when Docker changes the experimental API.
-- The Tailscale auth key is passed in tailscale up argv inside the remote sandbox, as in sbx-orca. Use a dedicated key that you can revoke and rotate. Error output is redacted before it is shown.
-- A pairing link is a one-time credential. Kettu asks before opening links, and the plugin keeps it only in memory for display.
+Open SBX in the sidebar. Choose New sandbox, enter a name and choose Create. Creation and integration setup continue in the background; the page refreshes while it is open. Use the row menu or detail page to start, stop, delete or retry setup.
+
+Without an auth key, the Tailscale section shows a one-time `https://login.tailscale.com/a/...` link. Open it, approve the device, then choose Retry setup to prepare the Kettu host. The plugin stops the remote `tailscale up` process after reading the link. With an auth key, no browser step appears and the connected Tailscale DNS name is shown instead.
+
+### Optional Git repository
+
+Enter a public HTTPS or SSH Git URL in the create form. After sandbox and integration setup, the plugin runs this argument vector as `agent`, without shell interpolation:
+
+```text
+git clone -- <url> /home/agent/workspace/<repo>
+```
+
+HTTPS URLs with embedded userinfo, SSH passwords, query strings, fragments, local paths and unsafe directory names are rejected. Private repositories still need suitable credentials inside the sandbox; the plugin does not handle Git credentials. If the destination already exists, Git's error is shown in the operation state.
+
+## Scope and security notes
+
+- This plugin uses Docker's experimental cloud `/v0` HTTPS API. It does not use the local daemon, whose Unix socket would require a host helper. API fields may change when Docker changes the experimental API.
+- Lifecycle operations poll the exact same-origin `Location` URL returned by Docker rather than reconstructing an operation path.
+- The Tailscale auth key is passed in `tailscale up` argv inside the remote sandbox. Use a dedicated key that you can revoke and rotate. Error output is redacted before it is shown.
+- Tailscale and Kettu pairing links are one-time credentials. The plugin redacts them from errors and keeps them only in memory for display. Kettu itself stores the resulting paired-device identity inside the sandbox.
 - Delete permanently removes the cloud sandbox and unpulled work. Stop pauses it and keeps its files.
 - Docker Cloud compute is billed separately and needs the appropriate Docker subscription.
 
-Develop and verify
-- Run npm ci once for the development-only TypeScript dependency. The plugin itself has no runtime dependencies and needs no build.
-- npm test runs the pure-helper unit tests and a Kettu harness smoke test that loads the plugin without Node or browser globals and renders the native views against a fake Docker API.
-- npm run typecheck checks sh.kettu/main.js against the copied Kettu plugin API types. The types and test harness are MIT licensed; their license is in types/LICENSE.
-- Final verification inside Kettu is still required: add the folder under Marketplace › Installed › Plugins › Add plugin, or ask an agent to run marketplace_check on it. Then test list, create, start, stop, delete, automatic Tailscale join and the no-key pairing-link fallback with your own Docker and Tailscale accounts.
+## Develop and verify
+
+- Run `npm ci` once for the development-only TypeScript dependency. The plugin itself has no runtime dependencies and needs no build.
+- `npm test` runs pure-helper tests and Kettu-harness tests against fake Docker and process APIs, including exact operation-Location polling, safe Git URL handling, integration command ordering and argument-vector cloning.
+- `npm run typecheck` checks `sh.kettu/main.js` against the copied Kettu plugin API types. The types and test harness are MIT licensed; their license is in `types/LICENSE`.
+- Final verification inside Kettu and Docker Cloud is still required: test list, create, start, stop, delete, automatic Tailscale join, both pairing fallbacks, a real Kettu host connection, a Vibe session and Git cloning with your own accounts.

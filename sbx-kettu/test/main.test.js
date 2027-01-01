@@ -13,8 +13,10 @@ const {
   validName,
   parseKitRefs,
   kitRefsOrDefault,
-  operationIdFrom,
+  operationUrlFrom,
   extractLoginUrl,
+  extractKettuPairingLink,
+  repoDirectoryFromUrl,
   redact,
   sandboxSummary,
   statusTone,
@@ -45,21 +47,27 @@ test('parseKitRefs accepts spaces, commas and newlines', () => {
   assert.deepEqual(parseKitRefs(' , \n'), [])
 })
 
-test('kitRefsOrDefault upgrades only the legacy default and preserves custom kits', () => {
+test('kitRefsOrDefault upgrades legacy defaults and preserves custom kits', () => {
+  const current = 'docker.io/antonswebfabrik/vibe-kettu:latest'
   const vibe = 'docker.io/sbx/vibe:2.25.5 docker.io/antonswebfabrik/tailscale:3.1.4'
-  const legacy = 'docker.io/sbx/shell:1.0.0 docker.io/antonswebfabrik/tailscale:3.1.4'
-  assert.equal(kitRefsOrDefault(''), vibe)
-  assert.equal(kitRefsOrDefault(legacy), vibe)
+  const shell = 'docker.io/sbx/shell:1.0.0 docker.io/antonswebfabrik/tailscale:3.1.4'
+  assert.equal(kitRefsOrDefault(''), current)
+  assert.equal(kitRefsOrDefault(vibe), current)
+  assert.equal(kitRefsOrDefault(shell), current)
   assert.equal(kitRefsOrDefault('example/custom:latest'), 'example/custom:latest')
 })
 
-test('operationIdFrom accepts only Docker operation links', () => {
-  assert.equal(operationIdFrom('/v0/operations/op_123'), 'op_123')
-  assert.equal(operationIdFrom('https://public-api.docker.com/v0/operations/op_123'), 'op_123')
-  assert.equal(operationIdFrom(null), null)
-  assert.throws(() => operationIdFrom('https://example.com/v0/operations/op_123'), /cross-origin/)
-  assert.throws(() => operationIdFrom('//example.com/v0/operations/op_123'), /cross-origin/)
-  assert.throws(() => operationIdFrom('/v0/sandboxes/op_123'), /invalid operation link/)
+test('operationUrlFrom polls the Location URL without reconstructing it', () => {
+  const api = 'https://public-api.docker.com'
+  assert.equal(operationUrlFrom('/v0/operations/op_123'), `${api}/v0/operations/op_123`)
+  assert.equal(operationUrlFrom(`${api}/v0/operations/op_123?full=true`), `${api}/v0/operations/op_123?full=true`)
+  assert.equal(operationUrlFrom('v0/operations/op_123'), `${api}/v0/operations/op_123`)
+  assert.equal(operationUrlFrom('op_123'), `${api}/v0/operations/op_123`)
+  assert.equal(operationUrlFrom('/custom/operation/path'), `${api}/custom/operation/path`)
+  assert.equal(operationUrlFrom(null), null)
+  assert.equal(operationUrlFrom('  '), null)
+  assert.throws(() => operationUrlFrom('https://example.com/v0/operations/op_123'), /cross-origin/)
+  assert.throws(() => operationUrlFrom('//example.com/v0/operations/op_123'), /invalid operation link/)
 })
 
 test('extractLoginUrl returns only a Tailscale HTTPS pairing link', () => {
@@ -67,6 +75,33 @@ test('extractLoginUrl returns only a Tailscale HTTPS pairing link', () => {
   assert.equal(extractLoginUrl(`To authenticate, visit: ${url}\n`), url)
   assert.equal(extractLoginUrl('https://example.com/a/abc_DEF-123'), null)
   assert.equal(extractLoginUrl('http://login.tailscale.com/a/abc_DEF-123'), null)
+})
+
+test('extractKettuPairingLink returns only the one-time Kettu link', () => {
+  const url = 'https://kettu.sh/pair#abc_DEF-123'
+  assert.equal(extractKettuPairingLink(`Paste this pairing link:\n${url}\n`), url)
+  assert.equal(extractKettuPairingLink('https://example.com/pair#abc_DEF-123'), null)
+  assert.equal(extractKettuPairingLink('https://kettu.sh/pair'), null)
+})
+
+test('repoDirectoryFromUrl accepts public Git URLs and derives a safe directory', () => {
+  assert.equal(repoDirectoryFromUrl('https://github.com/ton-An/my-sbx-setup.git'), 'my-sbx-setup')
+  assert.equal(repoDirectoryFromUrl('https://github.com/ton-An/my-sbx-setup/'), 'my-sbx-setup')
+  assert.equal(repoDirectoryFromUrl('git@github.com:ton-An/my-sbx-setup.git'), 'my-sbx-setup')
+  assert.equal(repoDirectoryFromUrl('ssh://git@github.com/ton-An/my-sbx-setup.git'), 'my-sbx-setup')
+})
+
+test('repoDirectoryFromUrl rejects unsafe or ambiguous Git URLs', () => {
+  for (const url of [
+    'https://github.com',
+    'https://user:pat@github.com/ton-An/my-sbx-setup.git',
+    'ssh://git:secret@github.com/ton-An/my-sbx-setup.git',
+    'https://github.com/ton-An/my-sbx-setup.git?private=1',
+    'https://github.com/ton-An/my-sbx-setup.git#fragment',
+    'file:///tmp/my-sbx-setup',
+    'https://github.com/ton-An/my sbx setup',
+    'https://github.com/ton-An/..',
+  ]) assert.equal(repoDirectoryFromUrl(url), null, url)
 })
 
 test('redact removes every credential occurrence', () => {

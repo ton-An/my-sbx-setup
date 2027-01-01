@@ -4,7 +4,7 @@ import { loadPlugin } from '../test-support/harness.mjs'
 
 const settings = {
   dockerUsername: 'docker-user',
-  kitRefs: 'docker.io/sbx/vibe:2.25.5 docker.io/antonswebfabrik/tailscale:3.1.4',
+  kitRefs: 'docker.io/antonswebfabrik/vibe-kettu:latest',
   ttlMinutes: 360,
 }
 
@@ -40,11 +40,16 @@ test('the plugin loads in the Kettu sandbox and renders native views', async () 
     fetch: fakeDocker,
   })
 
+  assert.deepEqual(plugin.entry.permissions, ['network:hub.docker.com', 'network:public-api.docker.com'])
+  assert.equal(plugin.entry.settings.find((setting) => setting.key === 'kitRefs').default, settings.kitRefs)
+
   const create = await plugin.hook('view.data', { view: 'create', params: {}, locale: 'en' })
   assert.equal(create.blocks[0].type, 'heading')
   assert.equal(create.blocks[1].type, 'form')
   assert.equal(create.blocks[1].fields[0].maxLength, 63)
   assert.equal(create.blocks[1].fields[1].value, settings.kitRefs)
+  assert.equal(create.blocks[1].fields[2].key, 'repoUrl')
+  assert.equal(create.blocks[1].fields[2].required, false)
 
   const list = await plugin.hook('view.data', { view: 'sandboxes', params: {}, locale: 'en' })
   const sandboxList = list.blocks.find((block) => block.type === 'list')
@@ -64,7 +69,7 @@ test('the plugin loads in the Kettu sandbox and renders native views', async () 
   assert.equal(plugin.requests[1].url, 'https://public-api.docker.com/v0/sandboxes?limit=25')
 })
 
-test('the create view upgrades the legacy shell default to Vibe', async () => {
+test('the create view upgrades the legacy shell default to Vibe Kettu', async () => {
   const plugin = loadPlugin('.', {
     settings: {
       ...settings,
@@ -74,4 +79,40 @@ test('the create view upgrades the legacy shell default to Vibe', async () => {
   })
   const create = await plugin.hook('view.data', { view: 'create', params: {}, locale: 'en' })
   assert.equal(create.blocks[1].fields[1].value, settings.kitRefs)
+})
+
+test('lifecycle polling uses the exact operation Location URL', async () => {
+  const requests = []
+  const plugin = loadPlugin('.', {
+    settings,
+    secrets: { dockerPat: 'test-pat' },
+    fetch: (request) => {
+      requests.push(request)
+      if (request.url === 'https://hub.docker.com/v2/auth/token') {
+        return { status: 200, body: { access_token: 'short-lived-token', expires_in: 3600 } }
+      }
+      if (request.url === 'https://public-api.docker.com/v0/sandboxes/sbx_1/stop') {
+        return { status: 202, headers: { location: '/custom/operation/path?opaque=1' }, body: {} }
+      }
+      if (request.url === 'https://public-api.docker.com/custom/operation/path?opaque=1') {
+        return { status: 200, body: { status: 'succeeded' } }
+      }
+      throw new Error(`Unexpected request: ${request.method} ${request.url}`)
+    },
+  })
+
+  await plugin.hook('view.action', {
+    view: 'sandboxes',
+    action: 'stop',
+    row: 'sbx_1',
+    params: {},
+    values: {},
+    locale: 'en',
+  })
+  for (let turn = 0; turn < 5; turn += 1) await plugin.advance(0)
+
+  assert.equal(
+    requests.some((request) => request.url === 'https://public-api.docker.com/custom/operation/path?opaque=1'),
+    true,
+  )
 })

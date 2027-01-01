@@ -1,0 +1,59 @@
+# syntax=docker/sandbox-kit:3
+# yaml-language-server: $schema=https://raw.githubusercontent.com/docker/sandbox-kit-spec/main/schema/kit.schema.json
+schemaVersion: "3"
+kind: mixin
+displayName: kettu-host
+description: Kettu headless host on loopback, paired through Tailscale
+version: "0.1.0"
+
+args:
+  version:
+    default: "0.2.4"
+    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+    description: Kettu daemon release to install
+    env: KETTU_VERSION
+
+capabilities:
+    - type: com.docker.sandbox/network-policy@1
+      config:
+          install:
+              allow:
+                  - "kettu.sh"
+                  - "download.kettu.sh"
+                  - "github.com"
+                  - "objects.githubusercontent.com"
+                  - "release-assets.githubusercontent.com"
+          runtime:
+              allow:
+                  - "kettu.sh"
+                  - "api.kettu.sh"
+                  - "app.kettu.sh"
+                  - "registry.npmjs.org"
+
+    - type: com.docker.sandbox/lifecycle@1
+      config:
+          install:
+              - command:
+                    - sh
+                    - -c
+                    - |
+                        set -eu
+                        curl -fsSL https://kettu.sh/install | sh -s -- --version "${KETTU_VERSION}" --no-service
+                        /home/agent/.local/bin/kettu --version
+                user: "agent"
+                env: [KETTU_VERSION]
+                description: Install the pinned Kettu daemon with checksum verification
+          startup:
+              - command:
+                    - sh
+                    - -c
+                    - |
+                        set -eu
+                        exec >>/tmp/kettu-host.log 2>&1
+                        export HOME=/home/agent
+                        export KETTU_DIRECT_PORT=4567
+                        export KETTU_DIRECT_LISTEN=127.0.0.1
+                        exec /home/agent/.local/bin/kettu run
+                user: "agent"
+                background: true
+                description: Run the Kettu host on loopback only

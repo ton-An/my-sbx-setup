@@ -10,6 +10,7 @@
 /** @typedef {{ value: string, expiresAt: number, username: string }} TokenCache */
 /** @typedef {{ kind: string, phase: 'waiting' | 'error', message: string, at: number }} OperationState */
 /** @typedef {{ state: 'checking' | 'connected' | 'needs-login' | 'unavailable' | 'error', at: number, dnsName?: string, loginUrl?: string, message?: string }} TailscaleState */
+/** @typedef {{ state: 'starting' | 'ready' | 'pairing' | 'paired' | 'unavailable' | 'error', at: number, address?: string, link?: string, message?: string }} KettuState */
 /** @typedef {{ exitCode: number, stdout: string, stderr: string }} ExecResult */
 
 const DOCKER_AUTH = 'https://hub.docker.com/v2/auth/token'
@@ -17,8 +18,14 @@ const DOCKER_API = 'https://public-api.docker.com'
 const TAILSCALE_SOCKET = '/var/run/tailscale/tailscaled.sock'
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,61}[A-Za-z0-9]$/
 const LOGIN_URL_PATTERN = /https:\/\/login\.tailscale\.com\/a\/[A-Za-z0-9_-]+/
-const DEFAULT_KITS = 'docker.io/sbx/vibe:2.25.5 docker.io/antonswebfabrik/tailscale:3.1.4'
-const LEGACY_KITS = 'docker.io/sbx/shell:1.0.0 docker.io/antonswebfabrik/tailscale:3.1.4'
+const KETTU_PAIRING_URL_PATTERN = /https:\/\/kettu\.sh\/pair#[A-Za-z0-9_-]+/
+const KETTU_BIN = '/home/agent/.local/bin/kettu'
+const KETTU_ENV = { HOME: '/home/agent', KETTU_DIRECT_PORT: '4567', KETTU_DIRECT_LISTEN: '127.0.0.1' }
+const DEFAULT_KITS = 'docker.io/antonswebfabrik/vibe-kettu:latest'
+const LEGACY_KIT_DEFAULTS = [
+  'docker.io/sbx/shell:1.0.0 docker.io/antonswebfabrik/tailscale:3.1.4',
+  'docker.io/sbx/vibe:2.25.5 docker.io/antonswebfabrik/tailscale:3.1.4',
+]
 
 /** @type {Record<string, Record<string, string>>} */
 const TEXT = {
@@ -34,26 +41,27 @@ const TEXT = {
     kitsHint: 'Space- or comma-separated. Tailscale setup needs a kit that installs tailscaled.',
     ttl: 'TTL',
     minutes: 'min',
-    createHint: 'Creation and Tailscale setup continue in the background. The default kits are Vibe plus Tailscale, without Orca.',
+    createHint: 'Creation, Tailscale and Kettu setup continue in the background. The default kit runs Vibe with a private Kettu host.',
     creating: 'Creating {name}…',
     starting: 'Starting {name}…',
     stopping: 'Stopping {name}…',
     deleting: 'Deleting {name}…',
-    settingUp: 'Setting up Tailscale on {name}…',
+    settingUp: 'Setting up Tailscale and Kettu on {name}…',
     created: 'Creating {name}. Refresh the list to follow progress.',
     started: 'Starting {name}.',
     stopped: 'Stopping {name}.',
     deleted: 'Deleting {name}.',
-    tailscaleNotice: 'Checking Tailscale on {name}.',
+    tailscaleNotice: 'Retrying Tailscale and Kettu setup on {name}.',
     details: 'Details',
     start: 'Start',
     stop: 'Stop',
     delete: 'Delete',
     deleteConfirm: 'Delete {name}? Unpulled work in the sandbox is lost.',
     tailscale: 'Tailscale',
+    tailscaleRetry: 'Retry setup',
     back: 'All sandboxes',
     emptyTitle: 'No cloud sandboxes',
-    emptyText: 'Create one with the default Vibe and Tailscale kits, or change the kit refs first.',
+    emptyText: 'Create one with the default Vibe Kettu kit, or change the kit refs first.',
     status: 'Status',
     id: 'ID',
     image: 'Image',
@@ -71,6 +79,26 @@ const TEXT = {
     pairingHint: 'Open this one-time link and approve the device in Tailscale. The plugin stops the remote login process after reading the link.',
     openPairing: 'Open the Tailscale pairing page',
     pairingCode: 'Pairing link',
+    repoUrl: 'Git repo URL (optional)',
+    repoUrlHint: 'Public HTTPS or SSH URL, cloned into /home/agent/workspace/<repo> after setup.',
+    cloning: 'Cloning {repo}…',
+    invalidRepoUrl: 'Enter a valid HTTPS or SSH Git URL without embedded credentials, query, or fragment.',
+    kettuTitle: 'Kettu host',
+    kettuNotChecked: 'Kettu has not been checked on this sandbox yet.',
+    kettuWaiting: 'Connect Tailscale first; Kettu pairing uses the private tailnet.',
+    kettuStarting: 'Starting the Kettu host…',
+    kettuReady: 'Kettu host is ready',
+    kettuUnavailable: 'Kettu host is not installed',
+    kettuUnavailableText: 'Use the vibe-kettu kit to run a Kettu host in this sandbox.',
+    kettuAddress: 'Kettu address',
+    kettuPair: 'Pair with Kettu',
+    kettuPairConfirm: 'Auto-approve one Kettu device with its default name? Only continue with your own device. The pairing link is a one-time credential.',
+    kettuPairing: 'Waiting for a Kettu device…',
+    kettuPairingHint: 'Paste this one-time link in Kettu under Settings › Hosts › Add computer. Keep it private.',
+    kettuPaired: 'Kettu device paired',
+    kettuPairedText: 'Open this sandbox in Kettu under Hosts and start a Vibe session.',
+    kettuPairNotice: 'Preparing a Kettu pairing link…',
+    kettuError: 'Kettu setup failed',
     operationFailed: 'Operation failed',
     requestFailed: 'Docker request failed',
     authMissing: 'Set the Docker username and PAT in the plugin settings first.',
@@ -94,26 +122,27 @@ const TEXT = {
     kitsHint: '以空格或逗号分隔。Tailscale 设置需要安装 tailscaled 的 kit。',
     ttl: 'TTL',
     minutes: '分钟',
-    createHint: '创建和 Tailscale 设置在后台继续。默认 kit 为 Vibe 加 Tailscale，不包含 Orca。',
+    createHint: '创建、Tailscale 和 Kettu 设置在后台继续。默认 kit 运行 Vibe 和私有 Kettu 主机。',
     creating: '正在创建 {name}…',
     starting: '正在启动 {name}…',
     stopping: '正在停止 {name}…',
     deleting: '正在删除 {name}…',
-    settingUp: '正在 {name} 上设置 Tailscale…',
+    settingUp: '正在 {name} 上设置 Tailscale 和 Kettu…',
     created: '正在创建 {name}。刷新列表以查看进度。',
     started: '正在启动 {name}。',
     stopped: '正在停止 {name}。',
     deleted: '正在删除 {name}。',
-    tailscaleNotice: '正在检查 {name} 的 Tailscale。',
+    tailscaleNotice: '正在重试 {name} 的 Tailscale 和 Kettu 设置。',
     details: '详情',
     start: '启动',
     stop: '停止',
     delete: '删除',
     deleteConfirm: '删除 {name}？沙箱中未推送的工作将丢失。',
     tailscale: 'Tailscale',
+    tailscaleRetry: '重试设置',
     back: '全部沙箱',
     emptyTitle: '没有云沙箱',
-    emptyText: '使用默认 Vibe 和 Tailscale kit 创建一个，或先修改 kit 引用。',
+    emptyText: '使用默认 Vibe Kettu kit 创建一个，或先修改 kit 引用。',
     status: '状态',
     id: 'ID',
     image: '镜像',
@@ -131,6 +160,26 @@ const TEXT = {
     pairingHint: '打开此一次性链接并在 Tailscale 中审批设备。读取链接后，插件会停止远程登录进程。',
     openPairing: '打开 Tailscale 配对页面',
     pairingCode: '配对链接',
+    repoUrl: 'Git 仓库 URL（可选）',
+    repoUrlHint: '公开 HTTPS 或 SSH URL，在设置完成后克隆到 /home/agent/workspace/<repo>。',
+    cloning: '正在克隆 {repo}…',
+    invalidRepoUrl: '请输入有效的 HTTPS 或 SSH Git URL，不得包含内嵌凭据、查询参数或片段。',
+    kettuTitle: 'Kettu 主机',
+    kettuNotChecked: '尚未检查此沙箱的 Kettu 主机。',
+    kettuWaiting: '请先连接 Tailscale；Kettu 配对使用私有尾网。',
+    kettuStarting: '正在启动 Kettu 主机…',
+    kettuReady: 'Kettu 主机已就绪',
+    kettuUnavailable: '未安装 Kettu 主机',
+    kettuUnavailableText: '请使用 vibe-kettu kit，在沙箱中运行 Kettu 主机。',
+    kettuAddress: 'Kettu 地址',
+    kettuPair: '与 Kettu 配对',
+    kettuPairConfirm: '要以默认名称自动审批一台 Kettu 设备吗？请仅对你自己的设备继续。配对链接是一次性凭据。',
+    kettuPairing: '正在等待 Kettu 设备…',
+    kettuPairingHint: '请将此一次性链接粘贴到 Kettu 的“设置 › 主机 › 添加计算机”。请妥善保管。',
+    kettuPaired: 'Kettu 设备已配对',
+    kettuPairedText: '请在 Kettu 的“主机”中打开此沙箱并启动 Vibe 会话。',
+    kettuPairNotice: '正在准备 Kettu 配对链接…',
+    kettuError: 'Kettu 设置失败',
     operationFailed: '操作失败',
     requestFailed: 'Docker 请求失败',
     authMissing: '请先在插件设置中填写 Docker 用户名和 PAT。',
@@ -189,23 +238,59 @@ function parseKitRefs(value) {
 /** @param {string} value */
 function kitRefsOrDefault(value) {
   const configured = value.trim()
-  return configured === '' || configured === LEGACY_KITS ? DEFAULT_KITS : value
+  return configured === '' || LEGACY_KIT_DEFAULTS.includes(configured) ? DEFAULT_KITS : value
+}
+
+/** @param {string} value @returns {string | null} */
+function repoDirectoryFromUrl(value) {
+  const url = value.trim()
+  if (/\s|[?#\\]/.test(url)) return null
+  let path = ''
+  if (url.startsWith('git@')) {
+    const match = /^git@[A-Za-z0-9.-]+:(.+)$/.exec(url)
+    if (!match) return null
+    path = match[1]
+  } else {
+    const match = /^(https|ssh):\/\/([^/]+)\/(.+)$/.exec(url)
+    if (!match) return null
+    const authority = match[2]
+    if (match[1] === 'https' && authority.includes('@')) return null
+    if (match[1] === 'ssh' && authority.includes('@') && !authority.startsWith('git@')) return null
+    if (match[1] === 'ssh' && authority.startsWith('git@') && authority.slice(4).includes('@')) return null
+    path = match[3]
+  }
+  const clean = path.replace(/\/+$/, '')
+  const base = clean.slice(clean.lastIndexOf('/') + 1)
+  const name = base.replace(/\.git$/, '')
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(name)) return null
+  return name
 }
 
 /** @param {string | null | undefined} location */
-function operationIdFrom(location) {
+function operationUrlFrom(location) {
   if (!location) return null
-  if (location.startsWith('//') || (/^https?:\/\//.test(location) && !location.startsWith(`${DOCKER_API}/`))) {
-    throw new Error('Refused a cross-origin Docker operation link')
+  const value = location.trim()
+  if (!value) return null
+  if (value.startsWith('//') || value.includes('\\')) throw new Error('Docker returned an invalid operation link')
+  if (/^https?:\/\//.test(value)) {
+    if (!value.startsWith(`${DOCKER_API}/`)) throw new Error('Refused a cross-origin Docker operation link')
+    return value
   }
-  const match = /(?:^|\/)v0\/operations\/([^/?#]+)/.exec(location)
-  if (!match) throw new Error('Docker returned an invalid operation link')
-  return decodeURIComponent(match[1])
+  if (value.startsWith('/')) return `${DOCKER_API}${value}`
+  if (!value.includes('/') && !value.includes('?') && !value.includes('#')) {
+    return `${DOCKER_API}/v0/operations/${encodeURIComponent(value)}`
+  }
+  return `${DOCKER_API}/${value}`
 }
 
 /** @param {string} output */
 function extractLoginUrl(output) {
   return LOGIN_URL_PATTERN.exec(output)?.[0] ?? null
+}
+
+/** @param {string} output */
+function extractKettuPairingLink(output) {
+  return KETTU_PAIRING_URL_PATTERN.exec(output)?.[0] ?? null
 }
 
 /** @param {Record<string, unknown>} raw @returns {Sandbox} */
@@ -235,6 +320,12 @@ let tokenCache = null
 const operations = new Map()
 /** @type {Map<string, TailscaleState>} */
 const tailscaleStates = new Map()
+/** @type {Map<string, KettuState>} */
+const kettuStates = new Map()
+/** @type {Map<string, string>} */
+const kettuHostProcesses = new Map()
+/** @type {Map<string, string>} */
+const kettuPairingProcesses = new Map()
 
 function refresh() {
   void kettu.call('views.refresh').catch(() => {})
@@ -302,7 +393,8 @@ async function dockerFetch(path, init = {}, retry = true) {
   const token = await dockerToken()
   const headers = /** @type {Record<string, string>} */ ({ ...(init.headers ?? {}), authorization: `Bearer ${token}` })
   if (init.body !== undefined && !headers['content-type']) headers['content-type'] = 'application/json'
-  const response = await kettu.call('network.fetch', `${DOCKER_API}${path}`, {
+  const target = path.startsWith('https://') ? path : `${DOCKER_API}${path}`
+  const response = await kettu.call('network.fetch', target, {
     ...init,
     headers,
     timeoutMs: init.timeoutMs ?? 30_000,
@@ -344,10 +436,10 @@ async function getSandbox(id) {
 
 /** @param {FetchResponse} response */
 async function waitOperation(response) {
-  const operationId = operationIdFrom(response.headers.location)
-  if (!operationId) return
+  const operationUrl = operationUrlFrom(response.headers.location)
+  if (!operationUrl) return
   for (let attempt = 0; attempt < 600; attempt += 1) {
-    const data = responseJson(await dockerFetch(`/v0/operations/${encodeURIComponent(operationId)}`))
+    const data = responseJson(await dockerFetch(operationUrl))
     if (data.status === 'succeeded') return
     if (data.status === 'failed') {
       const detail = typeof data.failure?.message === 'string' ? data.failure.message : String(data.failure?.reason ?? 'Operation failed')
@@ -436,16 +528,17 @@ async function decodeOutput(data) {
 /**
  * @param {string} id
  * @param {string[]} cmd
- * @param {{ user?: string, env?: Record<string, string> }} options
+ * @param {{ user?: string, env?: Record<string, string>, attempts?: number }} options
  * @returns {Promise<ExecResult>}
  */
 async function exec(id, cmd, options = {}) {
   const processId = await startProcess(id, cmd, options)
+  const attempts = options.attempts ?? 120
   let cursor = ''
   let stdout = ''
   let stderr = ''
   try {
-    for (let attempt = 0; attempt < 120; attempt += 1) {
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
       const data = await readProcessOutput(id, processId, cursor)
       for (const chunk of Array.isArray(data.chunks) ? data.chunks : []) {
         const text = await decodeOutput(String(chunk.data ?? ''))
@@ -456,7 +549,7 @@ async function exec(id, cmd, options = {}) {
       if (data.exited) return { exitCode: Number(data.exited.exit_code ?? 1), stdout, stderr }
       await sleep(500)
     }
-    throw new Error('Remote command did not finish within one minute')
+    throw new Error('Remote command timed out')
   } catch (error) {
     await signalProcess(id, processId, 'SIGTERM').catch(() => {})
     throw error
@@ -575,6 +668,126 @@ async function configureTailscale(id, name) {
   }
 }
 
+/** @param {string} id @param {KettuState['state']} state @param {Partial<KettuState>} extra */
+function setKettu(id, state, extra = {}) {
+  kettuStates.set(id, { state, at: Date.now(), ...extra })
+  refresh()
+}
+
+/** @param {string} id */
+async function kettuStatus(id) {
+  return exec(id, [KETTU_BIN, 'status'], { user: 'agent', env: KETTU_ENV })
+}
+
+/** @param {string} id */
+async function waitForKettu(id) {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const status = await kettuStatus(id).catch(() => null)
+    if (status?.exitCode === 0) return status
+    await sleep(2000)
+  }
+  throw new Error('The Kettu host did not become ready')
+}
+
+/** @param {string} id @param {string} dnsName */
+async function configureKettuHost(id, dnsName) {
+  setKettu(id, 'starting')
+  try {
+    if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(dnsName)) throw new Error('Tailscale returned an invalid DNS name')
+    const installed = await exec(id, [KETTU_BIN, '--version'], { user: 'agent', env: KETTU_ENV }).catch(() => null)
+    if (!installed || installed.exitCode !== 0) {
+      setKettu(id, 'unavailable')
+      return
+    }
+    const running = await kettuStatus(id).catch(() => null)
+    if (!running || running.exitCode !== 0) {
+      const processId = await startProcess(id, [KETTU_BIN, 'run'], { user: 'agent', env: KETTU_ENV })
+      kettuHostProcesses.set(id, processId)
+    }
+    await waitForKettu(id)
+    const address = `${dnsName}:4567`
+    const added = await exec(id, [KETTU_BIN, 'direct', 'add', address], { user: 'agent', env: KETTU_ENV })
+    if (added.exitCode !== 0) throw new Error(clip(`${added.stderr}${added.stdout}`.trim(), 300))
+    setKettu(id, 'ready', { address })
+  } catch (error) {
+    setKettu(id, 'error', { message: errorMessage(error) })
+    throw error
+  }
+}
+
+/** @param {string} id @param {string} name */
+async function configureIntegrations(id, name) {
+  await configureTailscale(id, name)
+  const tailscale = tailscaleStates.get(id)
+  if (tailscale?.state === 'connected' && tailscale.dnsName) await configureKettuHost(id, tailscale.dnsName)
+}
+
+/** @param {string} id */
+async function pairKettu(id) {
+  const dnsName = tailscaleStates.get(id)?.dnsName
+  if (!dnsName) throw new Error('Tailscale is not connected to this sandbox')
+  const current = kettuStates.get(id)
+  if (current?.state !== 'ready' && current?.state !== 'paired') await configureKettuHost(id, dnsName)
+  const address = kettuStates.get(id)?.address ?? `${dnsName}:4567`
+  const processId = await startProcess(id, [KETTU_BIN, 'pair', '--link', '--yes'], { user: 'agent', env: KETTU_ENV })
+  kettuPairingProcesses.set(id, processId)
+  let cursor = ''
+  let output = ''
+  /** @type {string | null} */
+  let link = null
+  try {
+    for (let attempt = 0; attempt < 600; attempt += 1) {
+      const data = await readProcessOutput(id, processId, cursor)
+      for (const chunk of Array.isArray(data.chunks) ? data.chunks : []) {
+        output = clip(output + await decodeOutput(String(chunk.data ?? '')), 200_000)
+      }
+      cursor = typeof data.next_resume_from === 'string' ? data.next_resume_from : cursor
+      const found = extractKettuPairingLink(output)
+      if (found && !link) {
+        link = found
+        setKettu(id, 'pairing', { address, link })
+      }
+      if (data.exited) {
+        kettuPairingProcesses.delete(id)
+        const exitCode = Number(data.exited.exit_code ?? 1)
+        if (exitCode === 0 && link) {
+          setKettu(id, 'paired', { address })
+          return
+        }
+        throw new Error(`Kettu pairing ended without a device (exit ${exitCode})`)
+      }
+      if (!link && attempt >= 120) throw new Error('Kettu did not show a pairing link within one minute')
+      await sleep(500)
+    }
+    throw new Error('Kettu pairing did not finish within five minutes')
+  } catch (error) {
+    kettuPairingProcesses.delete(id)
+    await signalProcess(id, processId, 'SIGTERM').catch(() => {})
+    const message = redact(errorMessage(error), [link])
+    setKettu(id, 'error', { address, message })
+    throw new Error(message)
+  }
+}
+
+/** @param {string} id @param {string} url @param {string} name */
+async function cloneRepository(id, url, name) {
+  const workspace = await exec(id, ['mkdir', '-p', '/home/agent/workspace'], { user: 'agent' })
+  if (workspace.exitCode !== 0) throw new Error(clip(workspace.stderr, 300))
+  const cloned = await exec(id, ['git', 'clone', '--', url, `/home/agent/workspace/${name}`], { user: 'agent', attempts: 600 })
+  if (cloned.exitCode !== 0) throw new Error(clip(`${cloned.stderr}${cloned.stdout}`.trim(), 400))
+}
+
+/** @param {string} id */
+function clearIntegrationState(id) {
+  for (const processes of [kettuHostProcesses, kettuPairingProcesses]) {
+    const processId = processes.get(id)
+    if (processId) void signalProcess(id, processId, 'SIGTERM').catch(() => {})
+    processes.delete(id)
+  }
+  kettuStates.delete(id)
+  tailscaleStates.delete(id)
+}
+
 /**
  * @param {string} key
  * @param {string} kind
@@ -654,7 +867,7 @@ async function listView(locale) {
         running
           ? { id: 'stop', label: t('stop'), icon: 'clock' }
           : { id: 'start', label: t('start'), icon: 'play' },
-        { id: 'tailscale', label: t('tailscale'), icon: 'link' },
+        { id: 'tailscale', label: t('tailscaleRetry'), icon: 'reload' },
         { id: 'delete', label: t('delete'), icon: 'trash', destructive: true, confirm: t('deleteConfirm', { name: clip(name, 100) }) },
       ]
       return {
@@ -685,6 +898,7 @@ async function createView(locale) {
       { type: 'form', id: 'create', fields: [
         { key: 'name', type: 'text', label: t('name'), description: t('nameHint'), required: true, maxLength: 63 },
         { key: 'kits', type: 'text', label: t('kits'), description: t('kitsHint'), value: kits, required: true, lines: 2, maxLength: 2000 },
+        { key: 'repoUrl', type: 'text', label: t('repoUrl'), description: t('repoUrlHint'), required: false, maxLength: 2000 },
         { key: 'ttlMinutes', type: 'number', label: t('ttl'), value: ttl, min: 1, max: 10080, step: 1, unit: t('minutes'), required: true },
       ], submit: { id: 'create', label: t('create'), icon: 'plus', primary: true } },
     ],
@@ -698,6 +912,7 @@ async function detailView(id, locale) {
   const name = sandbox.displayName || sandbox.id
   const operation = operations.get(id)
   const tailscale = tailscaleStates.get(id)
+  const kettuHost = kettuStates.get(id)
   const running = sandbox.status === 'running'
   /** @type {PageBlock[]} */
   const blocks = [
@@ -725,18 +940,38 @@ async function detailView(id, locale) {
     )
   } else if (tailscale.state === 'unavailable') blocks.push({ type: 'notice', tone: 'info', title: t('tsUnavailable'), text: t('tsUnavailableText') })
   else blocks.push({ type: 'notice', tone: 'danger', title: t('tsError'), text: tailscale.message })
+  blocks.push({ type: 'heading', level: 2, text: t('kettuTitle') })
+  if (!kettuHost) blocks.push({ type: 'text', muted: true, text: t(tailscale?.state === 'connected' ? 'kettuNotChecked' : 'kettuWaiting') })
+  else if (kettuHost.state === 'starting') blocks.push({ type: 'progress', label: t('kettuStarting'), since: kettuHost.at })
+  else if (kettuHost.state === 'ready') {
+    blocks.push({ type: 'notice', tone: 'success', title: t('kettuReady') })
+    if (kettuHost.address) blocks.push({ type: 'fields', items: [{ label: t('kettuAddress'), value: kettuHost.address, mono: true }] })
+  } else if (kettuHost.state === 'pairing' && kettuHost.link) {
+    blocks.push(
+      { type: 'notice', tone: 'warning', title: t('kettuPairing'), text: t('kettuPairingHint') },
+      { type: 'code', title: t('kettuPair'), code: kettuHost.link },
+    )
+  } else if (kettuHost.state === 'paired') blocks.push({ type: 'notice', tone: 'success', title: t('kettuPaired'), text: t('kettuPairedText') })
+  else if (kettuHost.state === 'unavailable') blocks.push({ type: 'notice', tone: 'info', title: t('kettuUnavailable'), text: t('kettuUnavailableText') })
+  else blocks.push({ type: 'notice', tone: 'danger', title: t('kettuError'), text: kettuHost.message })
   /** @type {ViewAction[]} */
   const actions = [
     running
       ? { id: 'stop', label: t('stop'), icon: 'clock' }
       : { id: 'start', label: t('start'), icon: 'play', primary: true },
-    { id: 'tailscale', label: t('tailscale'), icon: 'link' },
+    { id: 'tailscale', label: t('tailscaleRetry'), icon: 'reload' },
+  ]
+  if (running && tailscale?.state === 'connected' && (kettuHost?.state === 'ready' || kettuHost?.state === 'paired')) {
+    actions.push({ id: 'kettu-pair', label: t('kettuPair'), icon: 'link', primary: true, confirm: t('kettuPairConfirm') })
+  }
+  actions.push(
     { id: 'refresh', label: t('refresh'), icon: 'reload' },
     { id: 'delete', label: t('delete'), icon: 'trash', destructive: true, confirm: t('deleteConfirm', { name: clip(name, 100) }) },
     { id: 'back', label: t('back'), open: { view: 'sandboxes' } },
-  ]
+  )
   blocks.push({ type: 'buttons', actions })
-  return { blocks, refreshSeconds: operation || tailscale?.state === 'checking' ? 5 : 15 }
+  const integrating = tailscale?.state === 'checking' || kettuHost?.state === 'starting' || kettuHost?.state === 'pairing'
+  return { blocks, refreshSeconds: operation || integrating ? 5 : 15 }
 }
 
 kettu.on('view.data', async ({ view, params, locale }) => {
@@ -760,15 +995,22 @@ kettu.on('view.action', async ({ view, action, row, params, values = {}, locale 
     if (action === 'create') {
       const name = String(values.name ?? '').trim()
       const kitRefs = parseKitRefs(String(values.kits ?? ''))
+      const repoUrl = String(values.repoUrl ?? '').trim()
+      const repoName = repoUrl ? repoDirectoryFromUrl(repoUrl) : null
       const ttlMinutes = Number(values.ttlMinutes)
       if (!validName(name)) return { error: t('invalidName') }
       if (kitRefs.length === 0) return { error: t('invalidKits') }
+      if (repoUrl && !repoName) return { error: t('invalidRepoUrl') }
       if (!Number.isFinite(ttlMinutes) || ttlMinutes <= 0) return { error: t('invalidTtl') }
       const temporary = `new-${await randomKey()}`
       background(temporary, 'create', t('creating', { name }), async (progress) => {
         const sandbox = await createSandbox({ name, kitRefs, ttlMinutes })
         progress(sandbox.id, t('settingUp', { name }))
-        await configureTailscale(sandbox.id, name)
+        await configureIntegrations(sandbox.id, name)
+        if (repoUrl && repoName) {
+          progress(sandbox.id, t('cloning', { repo: repoName }))
+          await cloneRepository(sandbox.id, repoUrl, repoName)
+        }
       })
       return { notice: t('created', { name }), open: { view: 'sandboxes' } }
     }
@@ -780,28 +1022,35 @@ kettu.on('view.action', async ({ view, action, row, params, values = {}, locale 
         await lifecycle(id, 'start')
         progress(id, t('settingUp', { name }))
         const sandbox = await getSandbox(id)
-        await configureTailscale(id, sandbox.displayName || id)
+        await configureIntegrations(id, sandbox.displayName || id)
       })
       return { notice: t('started', { name }) }
     }
     if (action === 'stop') {
       background(id, 'stop', t('stopping', { name }), async () => {
         await lifecycle(id, 'stop')
-        tailscaleStates.delete(id)
+        clearIntegrationState(id)
       })
       return { notice: t('stopped', { name }) }
     }
     if (action === 'delete') {
       background(id, 'delete', t('deleting', { name }), async () => {
         await lifecycle(id, 'delete')
-        tailscaleStates.delete(id)
+        clearIntegrationState(id)
       })
       return { notice: t('deleted', { name }), ...(view === 'sandbox' ? { open: { view: 'sandboxes' } } : {}) }
+    }
+    if (action === 'kettu-pair') {
+      if (kettuPairingProcesses.has(id)) return { error: t('kettuPairing') }
+      background(id, 'kettu-pair', t('kettuPairNotice'), async () => {
+        await pairKettu(id)
+      })
+      return { notice: t('kettuPairNotice') }
     }
     if (action === 'tailscale') {
       background(id, 'tailscale', t('settingUp', { name }), async () => {
         const sandbox = await getSandbox(id)
-        await configureTailscale(id, sandbox.displayName || id)
+        await configureIntegrations(id, sandbox.displayName || id)
       })
       return { notice: t('tailscaleNotice', { name }) }
     }
@@ -826,8 +1075,10 @@ module.exports = {
   validName,
   parseKitRefs,
   kitRefsOrDefault,
-  operationIdFrom,
+  operationUrlFrom,
   extractLoginUrl,
+  extractKettuPairingLink,
+  repoDirectoryFromUrl,
   redact,
   sandboxSummary,
   statusTone,
