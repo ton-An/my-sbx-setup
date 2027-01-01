@@ -4,7 +4,7 @@ schemaVersion: "3"
 kind: mixin
 displayName: tailscale
 description: Tailscale userspace node with worker-driven login and TCP serve for Orca
-version: "3.1.2"
+version: "3.1.3"
 
 args:
   port:
@@ -18,8 +18,6 @@ capabilities:
       config:
           install:
               allow:
-                  - "tailscale.com"
-                  - "pkgs.tailscale.com"
                   - "deb.debian.org"
                   - "dhi.io"
           runtime:
@@ -36,10 +34,11 @@ capabilities:
                     - -c
                     - |
                         set -eu
-                        curl -fsSL https://tailscale.com/install.sh | sh
+                        apt-get update
+                        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tailscale
                         tailscaled --version
                 user: "0"
-                description: Install Tailscale
+                description: Install Tailscale from the image's apt mirrors
           startup:
               - command:
                     - sh

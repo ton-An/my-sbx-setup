@@ -87,7 +87,7 @@ limit Orca host APIs, not files, processes or network.
 2. **List:** the panel shows existing cloud sandboxes without re-entering the PAT.
 3. **Create:** for a plain-shell smoke test, use the default
    `docker.io/sbx/shell:1.0.0`. For the full Orca/Tailscale setup, run the kit
-   publishing workflow first, then use `docker.io/antonswebfabrik/base-set:0.2.3`
+   publishing workflow first, then use `docker.io/antonswebfabrik/base-set:0.2.4`
    plus any workflow kits. Creation is asynchronous; refresh later.
 4. **Automatic Tailscale:** no browser prompt appears. The panel reports the
    connection and the node appears in the Tailscale admin console as `tag:sandbox`.
