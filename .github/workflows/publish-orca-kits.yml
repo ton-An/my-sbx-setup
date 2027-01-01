@@ -24,7 +24,8 @@ jobs:
                   set -eu
                   push() {
                       kit=$1
-                      version=$2
+                      version=$(sed -n 's/^version: "\([^"]*\)"$/\1/p' "sbx-orca/kits/$kit/$kit.yaml")
+                      test -n "$version" || { echo "no version line in sbx-orca/kits/$kit/$kit.yaml" >&2; exit 1; }
                       docker buildx build "sbx-orca/kits/$kit" -f "sbx-orca/kits/$kit/$kit.yaml" --push \
                           --platform linux/amd64,linux/arm64 \
                           --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
@@ -32,6 +33,6 @@ jobs:
                           -t "$HUB/$kit:${GITHUB_SHA::7}" \
                           -t "$HUB/$kit:latest"
                   }
-                  push orca-server 0.1.1
-                  push tailscale 3.1.2
-                  push base-set 0.2.3
+                  push orca-server
+                  push tailscale
+                  push base-set
