@@ -3,6 +3,7 @@ import {
   exchangeDockerToken,
   type DockerCredentials,
 } from "../../../src/auth.js";
+import { normalizeTag } from "../../../src/tags.js";
 import type { TailscaleCredentials } from "../../../src/tailscale-api.js";
 import type { SbxAuthInput, SbxAuthStatus } from "../src/protocol.js";
 
@@ -14,6 +15,7 @@ type AuthConfig = {
   readonly dockerUsername: string;
   readonly tailnet: string;
   readonly tailscaleClientId: string;
+  readonly tailscaleTag: string;
 };
 
 export class OrcaAuthStore {
@@ -35,6 +37,7 @@ export class OrcaAuthStore {
           tailnet: config.tailnet,
           clientId: config.tailscaleClientId,
           clientSecret,
+          tag: config.tailscaleTag,
         }
       : undefined;
   }
@@ -63,6 +66,7 @@ export class OrcaAuthStore {
       dockerUsername: input.dockerUsername.trim() || previous.dockerUsername,
       tailnet: this.normalizeTailnet(input.tailnet),
       tailscaleClientId: input.tailscaleClientId.trim() || previous.tailscaleClientId,
+      tailscaleTag: normalizeTag(input.tailscaleTag),
     };
     const pat = input.dockerPat.trim() || await this.orca.secrets.get(DOCKER_PAT_KEY);
     const clientSecret = input.tailscaleClientSecret.trim()
@@ -104,6 +108,7 @@ export class OrcaAuthStore {
       dockerUsername: record?.dockerUsername ?? "",
       tailnet: this.normalizeTailnet(record?.tailnet),
       tailscaleClientId: record?.tailscaleClientId ?? "",
+      tailscaleTag: normalizeTag(record?.tailscaleTag),
     };
   }
 

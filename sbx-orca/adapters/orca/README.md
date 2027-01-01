@@ -13,12 +13,13 @@ panel requests. Esbuild bundles the core, SDK and panel into the committed
 2. Create a [Docker PAT](https://docs.docker.com/sandboxes-api/authentication/)
    with **Allow Cloud Sandboxes access** (`sandbox:use`) and **Repo Read-only**
    for kit resolution. This is a token, not your Docker account password.
-3. In Tailscale, create `tag:sandbox` and an OAuth client with **`auth_keys`
-   write** scoped to that tag. See [Tailscale OAuth clients](https://tailscale.com/kb/1215/oauth-clients).
+3. In Tailscale, create `tag:ai-sandbox` (or another tag) and an OAuth client with
+   **`auth_keys` write** scoped to that tag. See [Tailscale OAuth clients](https://tailscale.com/kb/1215/oauth-clients).
 4. Approve the plugin in Settings → Plugins and grant `storage:own` and
    `secrets:own`. Open SBX Orca → Settings and enter:
    - Docker username and PAT
    - Tailnet name (leave blank for the default tailnet)
+   - Tailscale tag (leave blank for `tag:ai-sandbox`; must match the OAuth client's scope)
    - Tailscale OAuth client ID and secret
 5. Press **Save credentials**. The Docker PAT exchange is checked before storing the
    credentials. Tailscale credentials are not tested with a separate request;
@@ -32,8 +33,9 @@ panel requests. Esbuild bundles the core, SDK and panel into the committed
   source reads the PAT from Orca only when renewal is required. Tailscale API
   tokens are also short-lived and memory-only. **Clear saved credentials** deletes
   both long-lived secrets and discards both clients.
-- For each sandbox, the core mints a **single-use, ephemeral, pre-approved,
-  `tag:sandbox` auth key**. After creation or start it probes for Tailscale and
+- For each sandbox, the core mints a **single-use, ephemeral, pre-approved auth
+  key for the configured tag** (Settings → Tailscale tag, default `tag:ai-sandbox`).
+  After creation or start it probes for Tailscale and
   runs `tailscale up` through the SDK process API with the key as one argv value
   when the node is not already running. The key is not put in plugin
   storage, ordinary settings, or sandbox environment metadata, and Tailscale
@@ -96,7 +98,7 @@ limit Orca host APIs, not files, processes or network.
    publishing workflow first, then use `docker.io/antonswebfabrik/base-set:0.2.4`
    plus any workflow kits. Creation is asynchronous; refresh later.
 4. **Automatic Tailscale:** no browser prompt appears. The panel reports the
-   connection and the node appears in the Tailscale admin console as `tag:sandbox`.
+   connection and the node appears in the Tailscale admin console with the configured tag.
 5. **Inside the sandbox** (Docker console terminal, or `sbx --cloud exec` for
    debugging only): `tailscale status`, `tailscale serve status` (tcp 6768),
    `orca-ide --version`, `tail /tmp/orca-server.log`, loopback listener on 6768.

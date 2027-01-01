@@ -12,6 +12,7 @@ import {
   Text,
 } from "orca";
 import { clearAuth, saveAuth } from "./panel-actions";
+import { DEFAULT_TAILSCALE_TAG } from "../../../src/tags.js";
 import {
   canSaveAuth,
   isPending,
@@ -82,6 +83,18 @@ export function SettingsPage() {
               onChange={(value) => set(panelState.tailnet, value)}
             />
           </Field>
+          <Field
+            label="Tailscale tag"
+            description={`Tag for the sandbox auth keys; the OAuth client must be scoped to it. Leave blank for ${DEFAULT_TAILSCALE_TAG}.`}
+          >
+            <Input
+              label="Tailscale tag"
+              labelHidden
+              placeholder={DEFAULT_TAILSCALE_TAG}
+              value={read(panelState.tailscaleTag)}
+              onChange={(value) => set(panelState.tailscaleTag, value)}
+            />
+          </Field>
           <Field label="Tailscale OAuth client ID">
             <Input
               label="Tailscale OAuth client ID"
@@ -92,7 +105,7 @@ export function SettingsPage() {
           </Field>
           <Field
             label="Tailscale OAuth client secret"
-            description="Requires auth_keys write scoped to tag:sandbox."
+            description="Requires auth_keys write scoped to the Tailscale tag above."
           >
             <Input
               label="Tailscale OAuth client secret"

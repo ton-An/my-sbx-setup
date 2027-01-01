@@ -27,6 +27,11 @@ import {
 
 // adapters/orca/src/panel-state.ts
 import { atom, derived, read } from "orca";
+
+// src/tags.ts
+var DEFAULT_TAILSCALE_TAG = "tag:ai-sandbox";
+
+// adapters/orca/src/panel-state.ts
 var DEFAULT_KIT_REFS = "docker.io/sbx/shell:1.0.0";
 var OPERATION_MESSAGES = {
   create: "Creating\u2026",
@@ -44,6 +49,7 @@ var dockerPat = atom("");
 var tailnet = atom("");
 var tailscaleClientId = atom("");
 var tailscaleClientSecret = atom("");
+var tailscaleTag = atom(DEFAULT_TAILSCALE_TAG);
 var authStatus = atom(null);
 var pendingActions = atom([]);
 var operations = atom({});
@@ -61,6 +67,7 @@ var panelState = {
   tailnet,
   tailscaleClientId,
   tailscaleClientSecret,
+  tailscaleTag,
   authStatus,
   pendingActions,
   operations,
@@ -164,6 +171,7 @@ async function loadAuthStatus() {
     set(panelState.dockerUsername, status.dockerUsername);
     set(panelState.tailnet, status.tailnet);
     set(panelState.tailscaleClientId, status.tailscaleClientId);
+    set(panelState.tailscaleTag, status.tailscaleTag);
   } catch (cause) {
     set(panelState.error, String(cause));
   }
@@ -174,7 +182,8 @@ async function saveAuth() {
     dockerPat: read2(panelState.dockerPat),
     tailnet: read2(panelState.tailnet),
     tailscaleClientId: read2(panelState.tailscaleClientId),
-    tailscaleClientSecret: read2(panelState.tailscaleClientSecret)
+    tailscaleClientSecret: read2(panelState.tailscaleClientSecret),
+    tailscaleTag: read2(panelState.tailscaleTag)
   }, { kind: "save" })) {
     set(panelState.dockerPat, "");
     set(panelState.tailscaleClientSecret, "");
@@ -348,6 +357,23 @@ function SettingsPage() {
               onChange: (value) => set3(panelState.tailnet, value)
             }
           ) }),
+          /* @__PURE__ */ jsx2(
+            Field,
+            {
+              label: "Tailscale tag",
+              description: `Tag for the sandbox auth keys; the OAuth client must be scoped to it. Leave blank for ${DEFAULT_TAILSCALE_TAG}.`,
+              children: /* @__PURE__ */ jsx2(
+                Input,
+                {
+                  label: "Tailscale tag",
+                  labelHidden: true,
+                  placeholder: DEFAULT_TAILSCALE_TAG,
+                  value: read4(panelState.tailscaleTag),
+                  onChange: (value) => set3(panelState.tailscaleTag, value)
+                }
+              )
+            }
+          ),
           /* @__PURE__ */ jsx2(Field, { label: "Tailscale OAuth client ID", children: /* @__PURE__ */ jsx2(
             Input,
             {
@@ -361,7 +387,7 @@ function SettingsPage() {
             Field,
             {
               label: "Tailscale OAuth client secret",
-              description: "Requires auth_keys write scoped to tag:sandbox.",
+              description: "Requires auth_keys write scoped to the Tailscale tag above.",
               children: /* @__PURE__ */ jsx2(
                 Input,
                 {
