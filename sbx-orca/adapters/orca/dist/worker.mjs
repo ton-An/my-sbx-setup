@@ -10699,13 +10699,23 @@ async function pollUntil({
 }
 
 // src/oauth.ts
-function tokenExpiry(token) {
-  const payload = token.split(".")[1];
-  if (!payload) {
-    throw new Error("OAuth access token is not a JWT");
+var FALLBACK_LIFETIME_SECONDS = 3e3;
+function tokenExpiry(token, expiresInSeconds) {
+  if (expiresInSeconds !== void 0 && Number.isFinite(expiresInSeconds) && expiresInSeconds > 0) {
+    return new Date(Date.now() + expiresInSeconds * 1e3);
   }
-  const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-  return new Date(claims.exp * 1e3);
+  const payload = token.split(".")[1];
+  if (payload) {
+    try {
+      const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+      if (typeof claims.exp === "number" && Number.isFinite(claims.exp)) {
+        return new Date(claims.exp * 1e3);
+      }
+    } catch {
+      return new Date(Date.now() + FALLBACK_LIFETIME_SECONDS * 1e3);
+    }
+  }
+  return new Date(Date.now() + FALLBACK_LIFETIME_SECONDS * 1e3);
 }
 
 // src/auth.ts
@@ -10723,7 +10733,7 @@ async function exchangeDockerToken(credentials, signal) {
   const data = await response.json();
   return {
     value: data.access_token,
-    expiry: tokenExpiry(data.access_token)
+    expiry: tokenExpiry(data.access_token, data.expires_in)
   };
 }
 var DockerPatTokenSource = class {
@@ -10993,7 +11003,8 @@ var TailscaleApi = class {
       response = await send2();
     }
     if (!response.ok) {
-      throw new Error(`Tailscale API request failed: HTTP ${response.status}`);
+      const detail = (await response.text()).trim().slice(0, 300);
+      throw new Error(`Tailscale API request failed: HTTP ${response.status}${detail ? `: ${detail}` : ""}`);
     }
     return response.json();
   }
@@ -11009,12 +11020,13 @@ var TailscaleApi = class {
       signal: timeoutSignal(signal)
     });
     if (!response.ok) {
-      throw new Error(`Tailscale token exchange failed: HTTP ${response.status}`);
+      const detail = (await response.text()).trim().slice(0, 300);
+      throw new Error(`Tailscale token exchange failed: HTTP ${response.status}${detail ? `: ${detail}` : ""}`);
     }
     const data = await response.json();
     return {
       value: data.access_token,
-      expiresAt: tokenExpiry(data.access_token)
+      expiresAt: tokenExpiry(data.access_token, data.expires_in)
     };
   }
 };
