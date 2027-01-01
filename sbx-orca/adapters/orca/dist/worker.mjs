@@ -3860,96 +3860,6 @@ var require_websocket_server = __commonJS({
 // src/async.ts
 import { setTimeout as sleep } from "node:timers/promises";
 
-// src/errors.ts
-var SandboxAuthError = class extends Error {
-  constructor(message, options) {
-    super(message, options);
-    this.name = "SandboxAuthError";
-  }
-};
-
-// src/async.ts
-function timeoutSignal(signal, timeoutMs = 3e4) {
-  const timeout = AbortSignal.timeout(timeoutMs);
-  return signal ? AbortSignal.any([signal, timeout]) : timeout;
-}
-async function pollUntil({
-  read,
-  attempts,
-  intervalMs,
-  signal,
-  timeoutMessage
-}) {
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    try {
-      const result = await read();
-      if (result !== void 0) {
-        return result;
-      }
-    } catch (cause) {
-      signal.throwIfAborted();
-      if (cause instanceof SandboxAuthError) {
-        throw cause;
-      }
-    }
-    await sleep(intervalMs, void 0, { signal });
-  }
-  throw new Error(timeoutMessage);
-}
-
-// src/oauth.ts
-function tokenExpiry(token) {
-  const payload = token.split(".")[1];
-  if (!payload) {
-    throw new Error("OAuth access token is not a JWT");
-  }
-  const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
-  return new Date(claims.exp * 1e3);
-}
-
-// src/auth.ts
-var DOCKER_TOKEN_URL = "https://hub.docker.com/v2/auth/token";
-async function exchangeDockerToken(credentials, signal) {
-  const response = await fetch(DOCKER_TOKEN_URL, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ identifier: credentials.username, secret: credentials.pat }),
-    signal: timeoutSignal(signal)
-  });
-  if (!response.ok) {
-    throw new Error(`Docker token exchange failed: HTTP ${response.status}`);
-  }
-  const data = await response.json();
-  return {
-    value: data.access_token,
-    expiry: tokenExpiry(data.access_token)
-  };
-}
-var DockerPatTokenSource = class {
-  constructor(credentials, onLoginRequired) {
-    this.credentials = credentials;
-    this.onLoginRequired = onLoginRequired;
-  }
-  credentials;
-  onLoginRequired;
-  async getToken(signal) {
-    const credentials = await this.credentials();
-    if (!credentials) {
-      const reason = "Configure the Docker username and PAT in the panel";
-      this.onLoginRequired(reason);
-      throw new SandboxAuthError(reason);
-    }
-    try {
-      return await exchangeDockerToken(credentials, signal);
-    } catch (cause) {
-      signal?.throwIfAborted();
-      const reason = "Docker PAT login failed; update the saved login";
-      this.onLoginRequired(reason);
-      throw new SandboxAuthError(reason, { cause });
-    }
-  }
-};
-
 // node_modules/@docker/sandbox-sdk/dist/index.js
 import { STATUS_CODES } from "http";
 import { execFile } from "child_process";
@@ -10739,6 +10649,106 @@ function resolveCloudAuth(options, hubLoginUrl) {
   );
 }
 
+// src/errors.ts
+var SandboxAuthError = class extends Error {
+  constructor(message, options) {
+    super(message, options);
+    this.name = "SandboxAuthError";
+  }
+};
+function errorMessage(cause) {
+  if (!(cause instanceof SandboxApiError)) {
+    return String(cause);
+  }
+  const info = cause.info ? `
+${cause.info}` : "";
+  const details = cause.details ? `
+${JSON.stringify(cause.details)}` : "";
+  return `${cause.message}${info}${details}`;
+}
+
+// src/async.ts
+function timeoutSignal(signal, timeoutMs = 3e4) {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+async function pollUntil({
+  read,
+  attempts,
+  intervalMs,
+  signal,
+  timeoutMessage
+}) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const result = await read();
+      if (result !== void 0) {
+        return result;
+      }
+    } catch (cause) {
+      signal.throwIfAborted();
+      if (cause instanceof SandboxAuthError) {
+        throw cause;
+      }
+    }
+    await sleep(intervalMs, void 0, { signal });
+  }
+  throw new Error(timeoutMessage);
+}
+
+// src/oauth.ts
+function tokenExpiry(token) {
+  const payload = token.split(".")[1];
+  if (!payload) {
+    throw new Error("OAuth access token is not a JWT");
+  }
+  const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  return new Date(claims.exp * 1e3);
+}
+
+// src/auth.ts
+var DOCKER_TOKEN_URL = "https://hub.docker.com/v2/auth/token";
+async function exchangeDockerToken(credentials, signal) {
+  const response = await fetch(DOCKER_TOKEN_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ identifier: credentials.username, secret: credentials.pat }),
+    signal: timeoutSignal(signal)
+  });
+  if (!response.ok) {
+    throw new Error(`Docker token exchange failed: HTTP ${response.status}`);
+  }
+  const data = await response.json();
+  return {
+    value: data.access_token,
+    expiry: tokenExpiry(data.access_token)
+  };
+}
+var DockerPatTokenSource = class {
+  constructor(credentials, onLoginRequired) {
+    this.credentials = credentials;
+    this.onLoginRequired = onLoginRequired;
+  }
+  credentials;
+  onLoginRequired;
+  async getToken(signal) {
+    const credentials = await this.credentials();
+    if (!credentials) {
+      const reason = "Configure the Docker username and PAT in the panel";
+      this.onLoginRequired(reason);
+      throw new SandboxAuthError(reason);
+    }
+    try {
+      return await exchangeDockerToken(credentials, signal);
+    } catch (cause) {
+      signal?.throwIfAborted();
+      const reason = "Docker PAT login failed; update the saved login";
+      this.onLoginRequired(reason);
+      throw new SandboxAuthError(reason, { cause });
+    }
+  }
+};
+
 // src/client.ts
 import { setTimeout as sleep2 } from "node:timers/promises";
 var SbxClient = class {
@@ -11165,6 +11175,13 @@ var OrcaAuthStore = class {
 };
 
 // adapters/orca/worker/main.ts
+async function respond(work) {
+  try {
+    return await work();
+  } catch (cause) {
+    throw new Error(errorMessage(cause), { cause });
+  }
+}
 async function activate(orca) {
   const auth = new OrcaAuthStore(orca);
   function createController() {
@@ -11193,7 +11210,7 @@ async function activate(orca) {
           }
           orca.panels.post("sbx.operationError", {
             sandboxId,
-            message: String(cause)
+            message: errorMessage(cause)
           });
         }
       }
@@ -11211,30 +11228,30 @@ async function activate(orca) {
     controller = createController();
     return status;
   });
-  orca.panels.handle("sbx.refresh", async (_input, { signal }) => {
+  orca.panels.handle("sbx.refresh", (_input, { signal }) => respond(async () => {
     await controller.refresh(signal);
     return { ok: true };
-  });
-  orca.panels.handle("sbx.create", async ({ name, kitRefs, ttlSeconds }, { signal }) => {
+  }));
+  orca.panels.handle("sbx.create", ({ name, kitRefs, ttlSeconds }, { signal }) => respond(async () => {
     await controller.create({
       name,
       kitRefs: kitRefs.map((ref) => ({ ref })),
       ttlSeconds
     }, signal);
     return { ok: true };
-  });
-  orca.panels.handle("sbx.start", async ({ id }, { signal }) => {
+  }));
+  orca.panels.handle("sbx.start", ({ id }, { signal }) => respond(async () => {
     await controller.start(id, signal);
     return { ok: true };
-  });
-  orca.panels.handle("sbx.stop", async ({ id }, { signal }) => {
+  }));
+  orca.panels.handle("sbx.stop", ({ id }, { signal }) => respond(async () => {
     await controller.stop(id, signal);
     return { ok: true };
-  });
-  orca.panels.handle("sbx.remove", async ({ id }, { signal }) => {
+  }));
+  orca.panels.handle("sbx.remove", ({ id }, { signal }) => respond(async () => {
     await controller.remove(id, signal);
     return { ok: true };
-  });
+  }));
 }
 export {
   activate as default
