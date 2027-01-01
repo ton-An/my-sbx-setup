@@ -1,0 +1,91 @@
+# syntax=docker/sandbox-kit:3
+# yaml-language-server: $schema=https://raw.githubusercontent.com/docker/sandbox-kit-spec/main/schema/kit.schema.json
+schemaVersion: "3"
+kind: mixin
+displayName: tailscale
+description: Tailscale userspace node with worker-driven login and TCP serve for Orca
+version: "3.1.2"
+
+args:
+  port:
+    default: "6768"
+    pattern: '^[0-9]{2,5}$'
+    description: Local TCP port published over Tailscale Serve (the Orca server port)
+    env: ORCA_SERVE_PORT
+
+capabilities:
+    - type: com.docker.sandbox/network-policy@1
+      config:
+          install:
+              allow:
+                  - "tailscale.com"
+                  - "pkgs.tailscale.com"
+                  - "deb.debian.org"
+                  - "dhi.io"
+          runtime:
+              allow:
+                  - "tailscale.com"
+                  - "*.tailscale.com"
+                  - "*.tailscale.io"
+
+    - type: com.docker.sandbox/lifecycle@1
+      config:
+          install:
+              - command:
+                    - sh
+                    - -c
+                    - |
+                        set -eu
+                        curl -fsSL https://tailscale.com/install.sh | sh
+                        tailscaled --version
+                user: "0"
+                description: Install Tailscale
+          startup:
+              - command:
+                    - sh
+                    - -c
+                    - |
+                        set -eu
+                        socket=/var/run/tailscale/tailscaled.sock
+                        mkdir -p /var/lib/tailscale /var/run/tailscale
+                        chmod 0700 /var/lib/tailscale
+                        while :; do
+                            tailscaled --tun=userspace-networking \
+                                --state=/var/lib/tailscale/tailscaled.state \
+                                --statedir=/var/lib/tailscale \
+                                --socket="$socket" >>/tmp/tailscale-daemon.log 2>&1 || true
+                            echo "tailscaled exited; restarting" >>/tmp/tailscale-daemon.log
+                            sleep 2
+                        done
+                user: "0"
+                background: true
+                description: Run tailscaled in userspace mode
+              - command:
+                    - sh
+                    - -c
+                    - |
+                        set -eu
+                        socket=/var/run/tailscale/tailscaled.sock
+                        exec >>/tmp/tailscale.log 2>&1
+                        ready=0
+                        for i in $(seq 1 60); do
+                            if [ -S "$socket" ] && tailscale --socket="$socket" status --json >/dev/null 2>&1; then
+                                ready=1
+                                break
+                            fi
+                            sleep 1
+                        done
+                        [ "$ready" = 1 ] || { echo "tailscaled did not answer at $socket"; exit 1; }
+                        while :; do
+                            if tailscale --socket="$socket" status --json 2>/dev/null | tr -d '[:space:]' | grep -q '"BackendState":"Running"'; then
+                                break
+                            fi
+                            sleep 2
+                        done
+                        tailscale --socket="$socket" serve --bg --yes \
+                            --tcp="${ORCA_SERVE_PORT:-6768}" "tcp://127.0.0.1:${ORCA_SERVE_PORT:-6768}"
+                        tailscale --socket="$socket" status || true
+                user: "0"
+                env: [ORCA_SERVE_PORT]
+                background: true
+                description: Wait for worker-driven login and publish the Orca port

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "sbx-orca",
+  "name": "SBX Orca",
+  "version": "0.3.0",
+  "description": "Create, start, stop and delete Docker Cloud Sandboxes from Orca. Docker PAT and Tailscale OAuth credentials stay in Orca's encrypted secret store; each sandbox joins Tailscale automatically with a single-use key.",
+  "engines": {
+    "orca": ">=1.4.246"
+  },
+  "pluginApi": 1,
+  "main": "dist/worker.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "sbx",
+        "title": "SBX Orca",
+        "icon": "cloud",
+        "entry": "dist/panel.mjs",
+        "ui": "components"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "secrets:own"
+    }
+  ]
+}

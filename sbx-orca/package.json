@@ -1,0 +1,23 @@
+{
+  "name": "sbx-orca",
+  "private": true,
+  "version": "0.3.0",
+  "description": "Agent-agnostic, adapter-agnostic Docker Cloud Sandboxes controlled from Orca",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build.mjs",
+    "typecheck:orca": "tsc -p adapters/orca/tsconfig.json"
+  },
+  "dependencies": {
+    "@docker/sandbox-sdk": "^0.1.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.7.0"
+  }
+}
