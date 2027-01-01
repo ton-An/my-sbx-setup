@@ -7,12 +7,14 @@ import {
   read,
   Row,
   set,
+  Spinner,
   Stack,
   Text,
 } from "orca";
 import { clearAuth, saveAuth } from "./panel-actions";
 import {
   canSaveAuth,
+  isPending,
   kitRefsError,
   panelState,
   ttlError,
@@ -22,20 +24,31 @@ export function SettingsPage() {
   const status = read(panelState.authStatus);
   const kitRefsMessage = read(kitRefsError);
   const ttlMessage = read(ttlError);
+  const saving = isPending("save");
+  const clearing = isPending("clear");
   return (
     <Stack gap="md">
-      <Row justify="between" align="center">
-        <Heading>Settings</Heading>
-        <Button variant="ghost" onPress={() => set(panelState.page, "sandboxes")}>
-          Back
+      <Row gap="sm" align="center">
+        <Button
+          variant="ghost"
+          size="sm"
+          onPress={() => set(panelState.page, "sandboxes")}
+        >
+          ← Back
         </Button>
+        <Heading>Settings</Heading>
       </Row>
       <Card
         title="Login"
         description="Long-lived credentials stay in Orca's OS-keyring-encrypted secret store. Only short-lived tokens are held in memory."
       >
         <Stack gap="sm">
-          {status === null ? <Text muted size="sm">Loading credential status…</Text> : null}
+          {status === null ? (
+            <Row gap="xs" align="center">
+              <Spinner label="Loading credential status" labelHidden />
+              <Text muted size="sm">Loading credential status…</Text>
+            </Row>
+          ) : null}
           {status?.protection === "unavailable" ? (
             <Text tone="danger" size="sm">Orca's OS keyring is unavailable. Unlock it before saving credentials.</Text>
           ) : null}
@@ -93,15 +106,27 @@ export function SettingsPage() {
           {read(panelState.confirmClear) ? (
             <Stack gap="xs">
               <Text tone="danger" size="sm">Remove both saved credentials? This cannot be undone.</Text>
-              <Row gap="xs" wrap>
-                <Button variant="ghost" onPress={() => set(panelState.confirmClear, false)} disabled={read(panelState.busy)}>
-                  Cancel
-                </Button>
-                <Button tone="danger" icon="delete" onPress={() => void clearAuth()} disabled={read(panelState.busy)}>
-                  Confirm clear
-                </Button>
-              </Row>
+              {clearing ? (
+                <Row gap="xs" align="center">
+                  <Spinner label="Clearing credentials" labelHidden />
+                  <Text muted size="sm">Clearing credentials…</Text>
+                </Row>
+              ) : (
+                <Row gap="xs" wrap>
+                  <Button variant="ghost" onPress={() => set(panelState.confirmClear, false)} disabled={saving}>
+                    Cancel
+                  </Button>
+                  <Button tone="danger" icon="delete" onPress={() => void clearAuth()} disabled={saving}>
+                    Confirm clear
+                  </Button>
+                </Row>
+              )}
             </Stack>
+          ) : saving ? (
+            <Row gap="xs" align="center">
+              <Spinner label="Saving credentials" labelHidden />
+              <Text muted size="sm">Saving credentials…</Text>
+            </Row>
           ) : (
             <Row gap="xs" wrap>
               <Button
@@ -117,7 +142,6 @@ export function SettingsPage() {
                   tone="danger"
                   icon="delete"
                   onPress={() => set(panelState.confirmClear, true)}
-                  disabled={read(panelState.busy)}
                 >
                   Clear saved credentials
                 </Button>

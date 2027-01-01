@@ -10896,8 +10896,15 @@ var SandboxController = class {
       kitRefs: input.kitRefs.map((kit) => ({ ...kit, ref: kit.ref.trim() }))
     }, signal);
     const id = operation.id;
-    this.inBackground(id, async (backgroundSignal) => {
+    this.emit({ sandboxId: id, kind: "create", phase: "waiting", message: `Creating ${name}\u2026` });
+    this.inBackground(id, "create", async (backgroundSignal) => {
       await operation.wait(backgroundSignal);
+      this.emit({
+        sandboxId: id,
+        kind: "create",
+        phase: "tailscale",
+        message: `Configuring Tailscale on ${name}\u2026`
+      });
       await this.options.tailscale.configure({
         client: this.options.docker,
         id,
@@ -10905,13 +10912,16 @@ var SandboxController = class {
         signal: backgroundSignal
       });
       await this.refresh(backgroundSignal);
+      this.emit({ sandboxId: id, kind: "create", phase: "done" });
     });
     await this.refresh(signal);
   }
   async start(id, signal) {
     const operation = await this.options.docker.beginStart(id, signal);
-    this.inBackground(id, async (backgroundSignal) => {
+    this.emit({ sandboxId: id, kind: "start", phase: "waiting", message: "Starting\u2026" });
+    this.inBackground(id, "start", async (backgroundSignal) => {
       const sandbox = await operation.wait(backgroundSignal);
+      this.emit({ sandboxId: id, kind: "start", phase: "tailscale", message: "Configuring Tailscale\u2026" });
       await this.options.tailscale.configure({
         client: this.options.docker,
         id,
@@ -10919,27 +10929,36 @@ var SandboxController = class {
         signal: backgroundSignal
       });
       await this.refresh(backgroundSignal);
+      this.emit({ sandboxId: id, kind: "start", phase: "done" });
     });
     await this.refresh(signal);
   }
   async stop(id, signal) {
     const operation = await this.options.docker.beginStop(id, signal);
-    this.refreshAfter(id, operation);
+    this.emit({ sandboxId: id, kind: "stop", phase: "waiting", message: "Stopping\u2026" });
+    this.inBackground(id, "stop", async (backgroundSignal) => {
+      await operation.wait(backgroundSignal);
+      await this.refresh(backgroundSignal);
+      this.emit({ sandboxId: id, kind: "stop", phase: "done" });
+    });
     await this.refresh(signal);
   }
   async remove(id, signal) {
     const operation = await this.options.docker.beginDelete(id, signal);
-    this.refreshAfter(id, operation);
+    this.emit({ sandboxId: id, kind: "remove", phase: "waiting", message: "Deleting\u2026" });
+    this.inBackground(id, "remove", async (backgroundSignal) => {
+      await operation.wait(backgroundSignal);
+      await this.refresh(backgroundSignal);
+      this.emit({ sandboxId: id, kind: "remove", phase: "done" });
+    });
     await this.refresh(signal);
   }
-  refreshAfter(id, operation) {
-    this.inBackground(id, async (signal) => {
-      await operation.wait(signal);
-      await this.refresh(signal);
-    });
+  emit(event) {
+    this.options.events.onOperation(event);
   }
-  inBackground(sandboxId, work) {
+  inBackground(sandboxId, kind, work) {
     void work(AbortSignal.timeout(10 * 60 * 1e3)).catch((cause) => {
+      this.emit({ sandboxId, kind, phase: "error", message: errorMessage(cause) });
       this.options.events.onError(sandboxId, cause);
     });
   }
@@ -11255,7 +11274,8 @@ async function activate(orca) {
             sandboxId,
             message: errorMessage(cause)
           });
-        }
+        },
+        onOperation: (event) => orca.panels.post("sbx.operation", event)
       }
     });
   }

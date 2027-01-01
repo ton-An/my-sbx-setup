@@ -45,7 +45,13 @@ panel requests. Esbuild bundles the core, SDK and panel into the committed
   `derived` provide panel state; no custom state files or external library.
 - Create/start/stop/delete return after the SDK accepts the operation. The
   worker waits in the background, runs Tailscale setup after create and start,
-  and refreshes the panel on completion.
+  and refreshes the panel on completion. It posts `sbx.operation` events
+  (`waiting` → `tailscale` → `done`, or `error`) per sandbox, which the panel
+  renders as a spinner and status message on the affected row (or under the
+  create field until the row exists). While the panel is visible it also
+  re-lists sandboxes every 15 seconds; the header keeps a ghost icon refresh
+  button for manual refreshes. Panel state tracks each action separately
+  (`pendingActions`), so one in-flight request no longer disables every control.
 
 ## Files
 

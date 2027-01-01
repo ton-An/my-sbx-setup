@@ -47,6 +47,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
             message: errorMessage(cause),
           });
         },
+        onOperation: (event) => orca.panels.post("sbx.operation", event),
       },
     });
   }

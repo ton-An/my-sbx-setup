@@ -3,6 +3,27 @@ import type { SbxAuthStatus, SbxSandbox } from "./protocol";
 
 export const DEFAULT_KIT_REFS = "docker.io/sbx/shell:1.0.0";
 
+export type PendingActionKind = "refresh" | "create" | "save" | "clear" | "start" | "stop" | "remove";
+
+export interface PendingAction {
+  readonly kind: PendingActionKind;
+  readonly id?: string;
+}
+
+export type OperationKind = "create" | "start" | "stop" | "remove";
+
+export interface ActiveOperation {
+  readonly kind: OperationKind;
+  readonly message: string;
+}
+
+export const OPERATION_MESSAGES: Record<OperationKind, string> = {
+  create: "Creating…",
+  start: "Starting…",
+  stop: "Stopping…",
+  remove: "Deleting…",
+};
+
 const page = atom<"sandboxes" | "settings">("sandboxes");
 const sandboxes = atom<readonly SbxSandbox[]>("sandboxes", [], { persist: "storage" });
 const kitRefs = atom("kitRefs", DEFAULT_KIT_REFS, { persist: "storage" });
@@ -14,11 +35,11 @@ const tailnet = atom("");
 const tailscaleClientId = atom("");
 const tailscaleClientSecret = atom("");
 const authStatus = atom<SbxAuthStatus | null>(null);
-const busy = atom(false);
+const pendingActions = atom<readonly PendingAction[]>([]);
+const operations = atom<Readonly<Record<string, ActiveOperation>>>({});
 const confirmClear = atom(false);
 const pendingDelete = atom<string | null>(null);
 const error = atom<string | null>(null);
-const tailscaleConnected = atom(false);
 
 export const panelState = {
   page,
@@ -32,12 +53,18 @@ export const panelState = {
   tailscaleClientId,
   tailscaleClientSecret,
   authStatus,
-  busy,
+  pendingActions,
+  operations,
   confirmClear,
   pendingDelete,
   error,
-  tailscaleConnected,
 } as const;
+
+export function isPending(kind: PendingActionKind, id?: string): boolean {
+  return read(panelState.pendingActions).some(
+    (action) => action.kind === kind && action.id === id,
+  );
+}
 
 export function parseKitRefs(value: string): string[] {
   return value
@@ -54,6 +81,22 @@ export function parseTtlSeconds(value: string): number | undefined {
 export const runningCount = derived(
   () => read(panelState.sandboxes).filter((sandbox) => sandbox.status === "running").length,
 );
+
+const unlistedCreate = derived(() => {
+  const listed = new Set(read(panelState.sandboxes).map((sandbox) => sandbox.id));
+  const entry = Object.entries(read(panelState.operations)).find(
+    ([id, operation]) => operation.kind === "create" && !listed.has(id),
+  );
+  return entry?.[1] ?? null;
+});
+
+export const createStatus = derived(() => {
+  if (isPending("create")) {
+    const name = read(panelState.sandboxName).trim();
+    return name ? `Creating ${name}…` : OPERATION_MESSAGES.create;
+  }
+  return read(unlistedCreate)?.message ?? null;
+});
 
 export const kitRefsError = derived(() => {
   const value = read(panelState.kitRefs).trim();
@@ -73,7 +116,8 @@ export const ttlError = derived(() => {
 
 export const canSaveAuth = derived(() => {
   const status = read(panelState.authStatus);
-  return !read(panelState.busy)
+  return !isPending("save")
+    && !isPending("clear")
     && status?.protection === "os-keyring"
     && Boolean(read(panelState.dockerUsername).trim())
     && Boolean(read(panelState.tailscaleClientId).trim())
@@ -82,7 +126,7 @@ export const canSaveAuth = derived(() => {
 });
 
 export const canCreate = derived(() => Boolean(
-  !read(panelState.busy)
+  !read(createStatus)
   && read(panelState.sandboxName).trim()
   && read(panelState.authStatus)?.dockerConfigured
   && parseKitRefs(read(panelState.kitRefs)).length > 0

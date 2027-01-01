@@ -1,55 +1,73 @@
 import {
-  Badge,
   Button,
+  Callout,
   Field,
   Heading,
+  IconButton,
   Input,
   read,
   Row,
   set,
+  Spinner,
   Stack,
   Text,
 } from "orca";
 import { SandboxList } from "./_sandbox-list";
 import { SettingsPage } from "./_settings-page";
-import { createSandbox, runRequest } from "./panel-actions";
-import { canCreate, panelState, runningCount } from "./panel-state";
+import { createSandbox, refreshSandboxes } from "./panel-actions";
+import { canCreate, createStatus, isPending, panelState, runningCount } from "./panel-state";
 
 export { setupPanel as setup } from "./panel-setup";
 
 function SandboxPage() {
   const status = read(panelState.authStatus);
+  const running = read(runningCount);
+  const refreshing = isPending("refresh");
+  const creating = read(createStatus);
   return (
     <Stack gap="md">
-      <Row justify="between" align="center">
-        <Heading>SBX Orca</Heading>
-        <Row gap="xs" wrap>
-          <Badge tone="accent">{read(runningCount)} running</Badge>
-          <Button variant="ghost" icon="settings" onPress={() => set(panelState.page, "settings")}>
-            Settings
-          </Button>
-          <Button variant="ghost" icon="refresh" onPress={() => void runRequest("sbx.refresh", {})} disabled={read(panelState.busy)}>
-            Refresh
-          </Button>
+      <Row justify="between" align="center" gap="sm">
+        <Row gap="sm" align="center">
+          <Heading>SBX Orca</Heading>
+          {running > 0 ? (
+            <Text muted size="sm">
+              {running} running
+            </Text>
+          ) : null}
+        </Row>
+        <Row gap="xs" align="center">
+          {refreshing ? <Spinner label="Refreshing sandboxes" labelHidden /> : null}
+          <IconButton
+            icon="refresh"
+            label="Refresh"
+            tooltip="Refresh now"
+            variant="ghost"
+            size="sm"
+            onPress={() => void refreshSandboxes()}
+            disabled={refreshing}
+          />
+          <IconButton
+            icon="settings"
+            label="Settings"
+            tooltip="Settings"
+            variant="ghost"
+            size="sm"
+            onPress={() => set(panelState.page, "settings")}
+          />
         </Row>
       </Row>
-      {status ? (
-        <Row gap="xs" wrap>
-          <Badge tone={status.dockerConfigured ? "success" : "warning"}>
-            Docker {status.dockerConfigured ? "configured" : "not configured"}
-          </Badge>
-          <Badge tone={status.tailscaleConfigured ? "success" : "accent"}>
-            Tailscale {status.tailscaleConfigured ? "automatic join" : "OAuth required"}
-          </Badge>
-          {read(panelState.tailscaleConnected) ? <Badge tone="success">Tailscale connected</Badge> : null}
+      {status === null ? (
+        <Row gap="xs" align="center">
+          <Spinner label="Loading credential status" labelHidden />
+          <Text muted size="sm">Loading credential status…</Text>
         </Row>
-      ) : (
-        <Text muted size="sm">Loading credential status…</Text>
-      )}
-      <Field
-        label="Sandbox name"
-        description={status && !status.dockerConfigured ? "Save Docker credentials in Settings to create a sandbox." : undefined}
-      >
+      ) : null}
+      {status && !status.dockerConfigured ? (
+        <Callout tone="warning" icon="warning" title="Docker not configured">
+          Save your Docker credentials in Settings to create and manage sandboxes.
+        </Callout>
+      ) : null}
+      <Field label="Sandbox name">
         <Row gap="xs">
           <Input
             label="Sandbox name"
@@ -68,6 +86,12 @@ function SandboxPage() {
           </Button>
         </Row>
       </Field>
+      {creating ? (
+        <Row gap="xs" align="center">
+          <Spinner label={creating} labelHidden />
+          <Text muted size="sm">{creating}</Text>
+        </Row>
+      ) : null}
       <SandboxList />
     </Stack>
   );
@@ -76,8 +100,10 @@ function SandboxPage() {
 export default function Panel() {
   return (
     <Stack gap="md">
+      {read(panelState.error) ? (
+        <Callout tone="danger" icon="error">{read(panelState.error)}</Callout>
+      ) : null}
       {read(panelState.page) === "settings" ? <SettingsPage /> : <SandboxPage />}
-      {read(panelState.error) ? <Text tone="danger">{read(panelState.error)}</Text> : null}
     </Stack>
   );
 }
