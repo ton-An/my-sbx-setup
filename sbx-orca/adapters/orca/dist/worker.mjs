@@ -10741,23 +10741,6 @@ function resolveCloudAuth(options, hubLoginUrl) {
 
 // src/client.ts
 import { setTimeout as sleep2 } from "node:timers/promises";
-function sandboxSummary(sandbox) {
-  const info = sandbox.info();
-  return { id: info.id, displayName: info.displayName, status: info.status };
-}
-function sandboxResult(sandbox) {
-  sandbox.detach();
-  return sandboxSummary(sandbox);
-}
-function operationView(operation, map) {
-  return {
-    id: operation.resourceId,
-    async wait(signal) {
-      const value = await operation.wait({ signal });
-      return map(value);
-    }
-  };
-}
 var SbxClient = class {
   client;
   constructor(tokenSource) {
@@ -10771,28 +10754,28 @@ var SbxClient = class {
       onTimeout: "stop"
     };
     const operation = await this.client.sandboxes.beginCreate({ ...options, signal });
-    return operationView(operation, sandboxResult);
+    return this.operationView(operation, (sandbox) => this.sandboxResult(sandbox));
   }
   async list(signal) {
     const sandboxes = [];
     for await (const sandbox of this.client.sandboxes.list({ signal })) {
-      sandboxes.push(sandboxSummary(sandbox));
+      sandboxes.push(this.sandboxSummary(sandbox));
     }
     return sandboxes;
   }
   async beginStart(id, signal) {
     const sandbox = await this.get(id, signal);
     const operation = await sandbox.beginStart({ signal });
-    return operationView(operation, sandboxResult);
+    return this.operationView(operation, (sandbox2) => this.sandboxResult(sandbox2));
   }
   async beginStop(id, signal) {
     const sandbox = await this.get(id, signal);
     const operation = await sandbox.beginStop({ signal });
-    return operationView(operation, sandboxResult);
+    return this.operationView(operation, (sandbox2) => this.sandboxResult(sandbox2));
   }
   async beginDelete(id, signal) {
     const operation = await this.client.sandboxes.beginDelete(id, { signal });
-    return operationView(operation, () => void 0);
+    return this.operationView(operation, () => void 0);
   }
   async exec({
     id,
@@ -10821,6 +10804,23 @@ var SbxClient = class {
       await sleep2(500, void 0, { signal: execSignal });
     }
     throw new Error("Sandbox command timed out");
+  }
+  sandboxSummary(sandbox) {
+    const info = sandbox.info();
+    return { id: info.id, displayName: info.displayName, status: info.status };
+  }
+  sandboxResult(sandbox) {
+    sandbox.detach();
+    return this.sandboxSummary(sandbox);
+  }
+  operationView(operation, map) {
+    return {
+      id: operation.resourceId,
+      async wait(signal) {
+        const value = await operation.wait({ signal });
+        return map(value);
+      }
+    };
   }
   get(id, signal) {
     return this.client.sandboxes.get(id, { signal });
@@ -10896,26 +10896,6 @@ var SandboxController = class {
 
 // src/tailscale-api.ts
 var TAILSCALE_API = "https://api.tailscale.com/api/v2";
-async function requestToken(credentials, signal) {
-  const response = await fetch(`${TAILSCALE_API}/oauth/token`, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "client_credentials",
-      client_id: credentials.clientId,
-      client_secret: credentials.clientSecret
-    }),
-    signal: timeoutSignal(signal)
-  });
-  if (!response.ok) {
-    throw new Error(`Tailscale token exchange failed: HTTP ${response.status}`);
-  }
-  const data = await response.json();
-  return {
-    value: data.access_token,
-    expiresAt: tokenExpiry(data.access_token, data.expires_in)
-  };
-}
 var TailscaleApi = class {
   cached;
   async mintAuthKey({
@@ -10948,7 +10928,7 @@ var TailscaleApi = class {
     if (this.cached && this.cached.expiresAt.getTime() > Date.now() + 6e4) {
       return this.cached.value;
     }
-    this.cached = await requestToken(credentials, signal);
+    this.cached = await this.requestToken(credentials, signal);
     return this.cached.value;
   }
   async post({
@@ -10976,6 +10956,26 @@ var TailscaleApi = class {
     }
     return response.json();
   }
+  async requestToken(credentials, signal) {
+    const response = await fetch(`${TAILSCALE_API}/oauth/token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        client_id: credentials.clientId,
+        client_secret: credentials.clientSecret
+      }),
+      signal: timeoutSignal(signal)
+    });
+    if (!response.ok) {
+      throw new Error(`Tailscale token exchange failed: HTTP ${response.status}`);
+    }
+    const data = await response.json();
+    return {
+      value: data.access_token,
+      expiresAt: tokenExpiry(data.access_token, data.expires_in)
+    };
+  }
 };
 
 // src/names.ts
@@ -10986,36 +10986,6 @@ function sanitizeHostname(name) {
 
 // src/tailscale.ts
 var TAILSCALE_SOCKET = "/var/run/tailscale/tailscaled.sock";
-function createUpArgs(name) {
-  return [
-    "tailscale",
-    `--socket=${TAILSCALE_SOCKET}`,
-    "up",
-    `--hostname=${sanitizeHostname(name)}`,
-    "--accept-dns=false",
-    "--netfilter-mode=off"
-  ];
-}
-function waitForStatus({ client: client2, id, signal }) {
-  return pollUntil({
-    attempts: 60,
-    intervalMs: 5e3,
-    signal,
-    timeoutMessage: "Tailscale did not become ready in the sandbox",
-    read: async () => {
-      const result = await client2.exec({
-        id,
-        cmd: ["tailscale", `--socket=${TAILSCALE_SOCKET}`, "status", "--json"],
-        signal
-      });
-      if (result.exitCode !== 0) {
-        return void 0;
-      }
-      const status = JSON.parse(result.stdout);
-      return status.BackendState === "NeedsLogin" || status.BackendState === "Running" ? status : void 0;
-    }
-  });
-}
 var TailscaleService = class {
   constructor(options) {
     this.options = options;
@@ -11035,17 +11005,16 @@ var TailscaleService = class {
     if (installed.exitCode !== 0) {
       return;
     }
-    const status = await waitForStatus({ client: client2, id, signal });
+    const status = await this.waitForStatus({ client: client2, id, signal });
     if (status.BackendState === "Running") {
       this.options.events.onConnected(id);
       return;
     }
     const credentials = await this.options.credentials();
-    if (credentials) {
-      await this.join({ client: client2, id, name, credentials, signal });
-      return;
+    if (!credentials) {
+      throw new Error("Tailscale OAuth is not configured; save the OAuth client in Settings");
     }
-    await this.startManualLogin({ client: client2, id, name, signal });
+    await this.join({ client: client2, id, name, credentials, signal });
   }
   async join({
     client: client2,
@@ -11057,7 +11026,7 @@ var TailscaleService = class {
     const authKey = await this.options.api.mintAuthKey({ credentials, name, signal });
     const result = await client2.exec({
       id,
-      cmd: [...createUpArgs(name), `--auth-key=${authKey}`],
+      cmd: [...this.createUpArgs(name), `--auth-key=${authKey}`],
       signal
     });
     if (result.exitCode !== 0) {
@@ -11066,36 +11035,35 @@ var TailscaleService = class {
     }
     this.options.events.onConnected(id);
   }
-  async startManualLogin({ client: client2, id, name, signal }) {
-    const result = await client2.exec({
-      id,
-      cmd: [
-        "sh",
-        "-c",
-        'nohup "$@" >/tmp/tailscale.log 2>&1 </dev/null &',
-        "sh",
-        ...createUpArgs(name)
-      ],
-      signal
-    });
-    if (result.exitCode !== 0) {
-      throw new Error("Tailscale login could not be started");
-    }
-    const url = await pollUntil({
-      attempts: 36,
+  createUpArgs(name) {
+    return [
+      "tailscale",
+      `--socket=${TAILSCALE_SOCKET}`,
+      "up",
+      `--hostname=${sanitizeHostname(name)}`,
+      "--accept-dns=false",
+      "--netfilter-mode=off"
+    ];
+  }
+  waitForStatus({ client: client2, id, signal }) {
+    return pollUntil({
+      attempts: 60,
       intervalMs: 5e3,
       signal,
-      timeoutMessage: "Tailscale login link did not appear",
+      timeoutMessage: "Tailscale did not become ready in the sandbox",
       read: async () => {
-        const output = await client2.exec({
+        const result = await client2.exec({
           id,
-          cmd: ["sh", "-c", "cat /tmp/tailscale.log 2>/dev/null"],
+          cmd: ["tailscale", `--socket=${TAILSCALE_SOCKET}`, "status", "--json"],
           signal
         });
-        return output.stdout.match(/https:\/\/login\.tailscale\.com\/\S+/)?.[0];
+        if (result.exitCode !== 0) {
+          return void 0;
+        }
+        const status = JSON.parse(result.stdout);
+        return status.BackendState === "NeedsLogin" || status.BackendState === "Running" ? status : void 0;
       }
     });
-    this.options.events.onLogin(url, id);
   }
 };
 
@@ -11103,10 +11071,6 @@ var TailscaleService = class {
 var AUTH_CONFIG_KEY = "authConfig";
 var DOCKER_PAT_KEY = "dockerPat";
 var TAILSCALE_SECRET_KEY = "tailscaleClientSecret";
-function normalizeTailnet(value) {
-  const tailnet = value?.trim() ?? "";
-  return tailnet === "-" ? "" : tailnet;
-}
 var OrcaAuthStore = class {
   constructor(orca) {
     this.orca = orca;
@@ -11147,7 +11111,7 @@ var OrcaAuthStore = class {
     const previous = await this.readConfig();
     const config = {
       dockerUsername: input.dockerUsername.trim() || previous.dockerUsername,
-      tailnet: normalizeTailnet(input.tailnet),
+      tailnet: this.normalizeTailnet(input.tailnet),
       tailscaleClientId: input.tailscaleClientId.trim() || previous.tailscaleClientId
     };
     const pat = input.dockerPat.trim() || await this.orca.secrets.get(DOCKER_PAT_KEY);
@@ -11177,11 +11141,15 @@ var OrcaAuthStore = class {
     ]);
     return this.status();
   }
+  normalizeTailnet(value) {
+    const tailnet = value?.trim() ?? "";
+    return tailnet === "-" ? "" : tailnet;
+  }
   async readConfig() {
     const record = await this.orca.storage.get(AUTH_CONFIG_KEY);
     return {
       dockerUsername: record?.dockerUsername ?? "",
-      tailnet: normalizeTailnet(record?.tailnet),
+      tailnet: this.normalizeTailnet(record?.tailnet),
       tailscaleClientId: record?.tailscaleClientId ?? ""
     };
   }
@@ -11209,7 +11177,6 @@ async function activate(orca) {
       api: new TailscaleApi(),
       credentials: () => auth.tailscaleCredentials(),
       events: {
-        onLogin: (url, sandboxId) => orca.panels.post("sbx.tailscaleLogin", { url, sandboxId }),
         onConnected: (sandboxId) => orca.panels.post("sbx.tailscaleConnected", { sandboxId })
       }
     });

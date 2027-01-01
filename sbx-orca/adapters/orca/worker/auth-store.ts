@@ -10,11 +10,6 @@ const AUTH_CONFIG_KEY = "authConfig";
 const DOCKER_PAT_KEY = "dockerPat";
 const TAILSCALE_SECRET_KEY = "tailscaleClientSecret";
 
-function normalizeTailnet(value: string | undefined): string {
-  const tailnet = value?.trim() ?? "";
-  return tailnet === "-" ? "" : tailnet;
-}
-
 type AuthConfig = {
   readonly dockerUsername: string;
   readonly tailnet: string;
@@ -66,7 +61,7 @@ export class OrcaAuthStore {
     const previous = await this.readConfig();
     const config: AuthConfig = {
       dockerUsername: input.dockerUsername.trim() || previous.dockerUsername,
-      tailnet: normalizeTailnet(input.tailnet),
+      tailnet: this.normalizeTailnet(input.tailnet),
       tailscaleClientId: input.tailscaleClientId.trim() || previous.tailscaleClientId,
     };
     const pat = input.dockerPat.trim() || await this.orca.secrets.get(DOCKER_PAT_KEY);
@@ -99,11 +94,16 @@ export class OrcaAuthStore {
     return this.status();
   }
 
+  private normalizeTailnet(value: string | undefined): string {
+    const tailnet = value?.trim() ?? "";
+    return tailnet === "-" ? "" : tailnet;
+  }
+
   private async readConfig(): Promise<AuthConfig> {
     const record = await this.orca.storage.get(AUTH_CONFIG_KEY) as Partial<AuthConfig> | undefined;
     return {
       dockerUsername: record?.dockerUsername ?? "",
-      tailnet: normalizeTailnet(record?.tailnet),
+      tailnet: this.normalizeTailnet(record?.tailnet),
       tailscaleClientId: record?.tailscaleClientId ?? "",
     };
   }

@@ -13,7 +13,7 @@ in the repo, settings, or plaintext files.
 | `adapters/orca/` | Thin Orca adapter: panel, secret/storage integration and worker handlers |
 | `adapters/orca/dist/` | Committed runnable worker/panel bundles and third-party notices; generated, do not edit |
 | `scripts/build.mjs` | Reproducible esbuild build for both plugin entries |
-| `kits/` | v3 kits: `tailscale` (v3.1.2, automatic or manual join), `orca-server`, `base-set` |
+| `kits/` | v3 kits: `tailscale` (v3.1.2, automatic OAuth join), `orca-server`, `base-set` |
 
 ## Develop
 

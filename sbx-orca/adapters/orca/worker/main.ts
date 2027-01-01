@@ -19,7 +19,6 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       api: new TailscaleApi(),
       credentials: () => auth.tailscaleCredentials(),
       events: {
-        onLogin: (url, sandboxId) => orca.panels.post("sbx.tailscaleLogin", { url, sandboxId }),
         onConnected: (sandboxId) => orca.panels.post("sbx.tailscaleConnected", { sandboxId }),
       },
     });

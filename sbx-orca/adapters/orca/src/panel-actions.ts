@@ -2,7 +2,6 @@ import {
   plugin,
   read,
   set,
-  shell,
   type PluginRequestInput,
   type PluginRequests,
 } from "orca";
@@ -22,17 +21,6 @@ export async function runRequest<K extends keyof PluginRequests>(
     return false;
   } finally {
     set(panelState.busy, false);
-  }
-}
-
-export async function openExternal(url: string): Promise<void> {
-  try {
-    const result = await shell.openExternal(url);
-    if (!result.opened) {
-      set(panelState.error, "The browser login was cancelled");
-    }
-  } catch {
-    set(panelState.error, "The Tailscale login page could not be opened");
   }
 }
 

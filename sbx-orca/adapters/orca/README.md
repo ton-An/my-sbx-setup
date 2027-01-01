@@ -38,8 +38,8 @@ panel requests. Esbuild bundles the core, SDK and panel into the committed
   when the node is not already running. The key is not put in plugin
   storage, ordinary settings, or sandbox environment metadata, and Tailscale
   revokes it after use. The long-lived OAuth secret never enters the sandbox.
-- If Tailscale OAuth is not configured, the one-time browser login link remains
-  available for manual login.
+- Tailscale OAuth is required for automatic joins; missing credentials are
+  reported as an error.
 - Non-secret username, tailnet, client ID, kit refs, TTL, and sandbox state use
   `orca.storage`. TTL defaults to 3600 seconds (one hour). Persistent atoms and
   `derived` provide panel state; no custom state files or external library.
@@ -101,9 +101,7 @@ limit Orca host APIs, not files, processes or network.
    `orca pair --mobile --relay` inside the sandbox for Orca Relay.
 8. **Lifecycle:** Stop/Start buttons work; resume from the phone through
    Docker's Sandboxes web console; clients reconnect after a resume.
-9. **Manual fallback:** without Tailscale OAuth, the panel shows the one-time
-   login link instead. Configure OAuth to remove that prompt.
-10. **Egress:** watch policy logs for denied hosts and extend
+9. **Egress:** watch policy logs for denied hosts and extend
     `../../kits/orca-server` (Orca auth/relay) and agent kits (provider APIs).
 
 ## Known limitations

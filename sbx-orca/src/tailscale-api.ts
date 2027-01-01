@@ -14,30 +14,6 @@ interface CachedToken {
   readonly expiresAt: Date;
 }
 
-async function requestToken(
-  credentials: TailscaleCredentials,
-  signal?: AbortSignal,
-): Promise<CachedToken> {
-  const response = await fetch(`${TAILSCALE_API}/oauth/token`, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "client_credentials",
-      client_id: credentials.clientId,
-      client_secret: credentials.clientSecret,
-    }),
-    signal: timeoutSignal(signal),
-  });
-  if (!response.ok) {
-    throw new Error(`Tailscale token exchange failed: HTTP ${response.status}`);
-  }
-  const data = await response.json() as OAuthTokenResponse;
-  return {
-    value: data.access_token,
-    expiresAt: tokenExpiry(data.access_token, data.expires_in),
-  };
-}
-
 export class TailscaleApi {
   private cached: CachedToken | undefined;
 
@@ -79,7 +55,7 @@ export class TailscaleApi {
     if (this.cached && this.cached.expiresAt.getTime() > Date.now() + 60000) {
       return this.cached.value;
     }
-    this.cached = await requestToken(credentials, signal);
+    this.cached = await this.requestToken(credentials, signal);
     return this.cached.value;
   }
 
@@ -112,5 +88,29 @@ export class TailscaleApi {
       throw new Error(`Tailscale API request failed: HTTP ${response.status}`);
     }
     return response.json() as Promise<T>;
+  }
+
+  private async requestToken(
+    credentials: TailscaleCredentials,
+    signal?: AbortSignal,
+  ): Promise<CachedToken> {
+    const response = await fetch(`${TAILSCALE_API}/oauth/token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        client_id: credentials.clientId,
+        client_secret: credentials.clientSecret,
+      }),
+      signal: timeoutSignal(signal),
+    });
+    if (!response.ok) {
+      throw new Error(`Tailscale token exchange failed: HTTP ${response.status}`);
+    }
+    const data = await response.json() as OAuthTokenResponse;
+    return {
+      value: data.access_token,
+      expiresAt: tokenExpiry(data.access_token, data.expires_in),
+    };
   }
 }

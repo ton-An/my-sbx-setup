@@ -2,7 +2,6 @@
 import {
   Badge as Badge2,
   Button as Button3,
-  Card as Card2,
   Field as Field2,
   Heading as Heading2,
   Input as Input2,
@@ -20,8 +19,7 @@ import { Badge, Button, EmptyState, read as read3, Row, set as set2, Stack, Text
 import {
   plugin,
   read as read2,
-  set,
-  shell
+  set
 } from "orca";
 
 // adapters/orca/src/panel-state.ts
@@ -42,7 +40,6 @@ var busy = atom(false);
 var confirmClear = atom(false);
 var pendingDelete = atom(null);
 var error = atom(null);
-var tailscaleLogin = atom(null);
 var tailscaleConnected = atom(false);
 var panelState = {
   page,
@@ -60,7 +57,6 @@ var panelState = {
   confirmClear,
   pendingDelete,
   error,
-  tailscaleLogin,
   tailscaleConnected
 };
 function parseKitRefs(value) {
@@ -107,16 +103,6 @@ async function runRequest(request, input) {
     return false;
   } finally {
     set(panelState.busy, false);
-  }
-}
-async function openExternal(url) {
-  try {
-    const result = await shell.openExternal(url);
-    if (!result.opened) {
-      set(panelState.error, "The browser login was cancelled");
-    }
-  } catch {
-    set(panelState.error, "The Tailscale login page could not be opened");
   }
 }
 async function loadAuthStatus() {
@@ -398,10 +384,8 @@ function setupPanel(ctx) {
         set4(panelState.error, reason);
       }
     }),
-    plugin2.on("sbx.tailscaleLogin", ({ url }) => set4(panelState.tailscaleLogin, url)),
     plugin2.on("sbx.tailscaleConnected", () => {
       set4(panelState.tailscaleConnected, true);
-      set4(panelState.tailscaleLogin, null);
     }),
     plugin2.on("sbx.operationError", ({ message }) => set4(panelState.error, message))
   );
@@ -412,7 +396,6 @@ function setupPanel(ctx) {
 import { jsx as jsx3, jsxs as jsxs3 } from "orca/jsx-runtime";
 function SandboxPage() {
   const status = read6(panelState.authStatus);
-  const loginUrl = read6(panelState.tailscaleLogin);
   return /* @__PURE__ */ jsxs3(Stack3, { gap: "md", children: [
     /* @__PURE__ */ jsxs3(Row3, { justify: "between", align: "center", children: [
       /* @__PURE__ */ jsx3(Heading2, { children: "SBX Orca" }),
@@ -432,18 +415,10 @@ function SandboxPage() {
       ] }),
       /* @__PURE__ */ jsxs3(Badge2, { tone: status.tailscaleConfigured ? "success" : "accent", children: [
         "Tailscale ",
-        status.tailscaleConfigured ? "automatic join" : "manual login"
+        status.tailscaleConfigured ? "automatic join" : "OAuth required"
       ] }),
       read6(panelState.tailscaleConnected) ? /* @__PURE__ */ jsx3(Badge2, { tone: "success", children: "Tailscale connected" }) : null
     ] }) : /* @__PURE__ */ jsx3(Text3, { muted: true, size: "sm", children: "Loading credential status\u2026" }),
-    loginUrl ? /* @__PURE__ */ jsx3(
-      Card2,
-      {
-        title: "Tailscale login required",
-        description: "Automatic join is not configured. Approve the login or add OAuth credentials in Settings.",
-        children: /* @__PURE__ */ jsx3(Button3, { variant: "ghost", icon: "open-external", onPress: () => openExternal(loginUrl), children: "Open Tailscale login" })
-      }
-    ) : null,
     /* @__PURE__ */ jsx3(
       Field2,
       {

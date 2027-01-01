@@ -18,7 +18,6 @@ const busy = atom(false);
 const confirmClear = atom(false);
 const pendingDelete = atom<string | null>(null);
 const error = atom<string | null>(null);
-const tailscaleLogin = atom<string | null>(null);
 const tailscaleConnected = atom(false);
 
 export const panelState = {
@@ -37,7 +36,6 @@ export const panelState = {
   confirmClear,
   pendingDelete,
   error,
-  tailscaleLogin,
   tailscaleConnected,
 } as const;
 

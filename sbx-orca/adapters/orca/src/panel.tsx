@@ -1,7 +1,6 @@
 import {
   Badge,
   Button,
-  Card,
   Field,
   Heading,
   Input,
@@ -13,14 +12,13 @@ import {
 } from "orca";
 import { SandboxList } from "./_sandbox-list";
 import { SettingsPage } from "./_settings-page";
-import { createSandbox, openExternal, runRequest } from "./panel-actions";
+import { createSandbox, runRequest } from "./panel-actions";
 import { canCreate, panelState, runningCount } from "./panel-state";
 
 export { setupPanel as setup } from "./panel-setup";
 
 function SandboxPage() {
   const status = read(panelState.authStatus);
-  const loginUrl = read(panelState.tailscaleLogin);
   return (
     <Stack gap="md">
       <Row justify="between" align="center">
@@ -41,23 +39,13 @@ function SandboxPage() {
             Docker {status.dockerConfigured ? "configured" : "not configured"}
           </Badge>
           <Badge tone={status.tailscaleConfigured ? "success" : "accent"}>
-            Tailscale {status.tailscaleConfigured ? "automatic join" : "manual login"}
+            Tailscale {status.tailscaleConfigured ? "automatic join" : "OAuth required"}
           </Badge>
           {read(panelState.tailscaleConnected) ? <Badge tone="success">Tailscale connected</Badge> : null}
         </Row>
       ) : (
         <Text muted size="sm">Loading credential status…</Text>
       )}
-      {loginUrl ? (
-        <Card
-          title="Tailscale login required"
-          description="Automatic join is not configured. Approve the login or add OAuth credentials in Settings."
-        >
-          <Button variant="ghost" icon="open-external" onPress={() => openExternal(loginUrl)}>
-            Open Tailscale login
-          </Button>
-        </Card>
-      ) : null}
       <Field
         label="Sandbox name"
         description={status && !status.dockerConfigured ? "Save Docker credentials in Settings to create a sandbox." : undefined}

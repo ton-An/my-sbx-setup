@@ -38,29 +38,6 @@ export interface SbxExecResult {
   readonly stderr: string;
 }
 
-function sandboxSummary(sandbox: Sandbox): SbxSandbox {
-  const info = sandbox.info();
-  return { id: info.id, displayName: info.displayName, status: info.status };
-}
-
-function sandboxResult(sandbox: Sandbox): SbxSandbox {
-  sandbox.detach();
-  return sandboxSummary(sandbox);
-}
-
-function operationView<T, R>(
-  operation: Operation<T>,
-  map: (value: T) => R,
-): SbxOperation<R> {
-  return {
-    id: operation.resourceId,
-    async wait(signal?: AbortSignal): Promise<R> {
-      const value = await operation.wait({ signal });
-      return map(value);
-    },
-  };
-}
-
 export class SbxClient {
   private readonly client: Client;
 
@@ -79,13 +56,13 @@ export class SbxClient {
       onTimeout: "stop",
     };
     const operation = await this.client.sandboxes.beginCreate({ ...options, signal });
-    return operationView(operation, sandboxResult);
+    return this.operationView(operation, (sandbox) => this.sandboxResult(sandbox));
   }
 
   async list(signal?: AbortSignal): Promise<SbxSandbox[]> {
     const sandboxes: SbxSandbox[] = [];
     for await (const sandbox of this.client.sandboxes.list({ signal })) {
-      sandboxes.push(sandboxSummary(sandbox));
+      sandboxes.push(this.sandboxSummary(sandbox));
     }
     return sandboxes;
   }
@@ -93,18 +70,18 @@ export class SbxClient {
   async beginStart(id: string, signal?: AbortSignal): Promise<SbxOperation<SbxSandbox>> {
     const sandbox = await this.get(id, signal);
     const operation = await sandbox.beginStart({ signal });
-    return operationView(operation, sandboxResult);
+    return this.operationView(operation, (sandbox) => this.sandboxResult(sandbox));
   }
 
   async beginStop(id: string, signal?: AbortSignal): Promise<SbxOperation<SbxSandbox>> {
     const sandbox = await this.get(id, signal);
     const operation = await sandbox.beginStop({ signal });
-    return operationView(operation, sandboxResult);
+    return this.operationView(operation, (sandbox) => this.sandboxResult(sandbox));
   }
 
   async beginDelete(id: string, signal?: AbortSignal): Promise<SbxOperation<void>> {
     const operation = await this.client.sandboxes.beginDelete(id, { signal });
-    return operationView(operation, () => undefined);
+    return this.operationView(operation, () => undefined);
   }
 
   async exec({
@@ -138,6 +115,29 @@ export class SbxClient {
       await sleep(500, undefined, { signal: execSignal });
     }
     throw new Error("Sandbox command timed out");
+  }
+
+  private sandboxSummary(sandbox: Sandbox): SbxSandbox {
+    const info = sandbox.info();
+    return { id: info.id, displayName: info.displayName, status: info.status };
+  }
+
+  private sandboxResult(sandbox: Sandbox): SbxSandbox {
+    sandbox.detach();
+    return this.sandboxSummary(sandbox);
+  }
+
+  private operationView<T, R>(
+    operation: Operation<T>,
+    map: (value: T) => R,
+  ): SbxOperation<R> {
+    return {
+      id: operation.resourceId,
+      async wait(signal?: AbortSignal): Promise<R> {
+        const value = await operation.wait({ signal });
+        return map(value);
+      },
+    };
   }
 
   private get(id: string, signal?: AbortSignal): Promise<Sandbox> {

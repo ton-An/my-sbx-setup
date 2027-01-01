@@ -6,7 +6,6 @@ import type { TailscaleApi, TailscaleCredentials } from "./tailscale-api.js";
 const TAILSCALE_SOCKET = "/var/run/tailscale/tailscaled.sock";
 
 export interface TailscaleEvents {
-  onLogin(url: string, sandboxId: string): void;
   onConnected(sandboxId: string): void;
 }
 
@@ -34,40 +33,6 @@ interface JoinTarget extends NamedSandboxTarget {
   readonly credentials: TailscaleCredentials;
 }
 
-function createUpArgs(name: string): SbxCommand {
-  return [
-    "tailscale",
-    `--socket=${TAILSCALE_SOCKET}`,
-    "up",
-    `--hostname=${sanitizeHostname(name)}`,
-    "--accept-dns=false",
-    "--netfilter-mode=off",
-  ];
-}
-
-function waitForStatus({ client, id, signal }: SandboxTarget): Promise<TailscaleStatus> {
-  return pollUntil({
-    attempts: 60,
-    intervalMs: 5000,
-    signal,
-    timeoutMessage: "Tailscale did not become ready in the sandbox",
-    read: async () => {
-      const result = await client.exec({
-        id,
-        cmd: ["tailscale", `--socket=${TAILSCALE_SOCKET}`, "status", "--json"],
-        signal,
-      });
-      if (result.exitCode !== 0) {
-        return undefined;
-      }
-      const status = JSON.parse(result.stdout) as TailscaleStatus;
-      return status.BackendState === "NeedsLogin" || status.BackendState === "Running"
-        ? status
-        : undefined;
-    },
-  });
-}
-
 export class TailscaleService {
   constructor(private readonly options: TailscaleServiceOptions) {}
 
@@ -85,17 +50,16 @@ export class TailscaleService {
     if (installed.exitCode !== 0) {
       return;
     }
-    const status = await waitForStatus({ client, id, signal });
+    const status = await this.waitForStatus({ client, id, signal });
     if (status.BackendState === "Running") {
       this.options.events.onConnected(id);
       return;
     }
     const credentials = await this.options.credentials();
-    if (credentials) {
-      await this.join({ client, id, name, credentials, signal });
-      return;
+    if (!credentials) {
+      throw new Error("Tailscale OAuth is not configured; save the OAuth client in Settings");
     }
-    await this.startManualLogin({ client, id, name, signal });
+    await this.join({ client, id, name, credentials, signal });
   }
 
   private async join({
@@ -108,7 +72,7 @@ export class TailscaleService {
     const authKey = await this.options.api.mintAuthKey({ credentials, name, signal });
     const result = await client.exec({
       id,
-      cmd: [...createUpArgs(name), `--auth-key=${authKey}`],
+      cmd: [...this.createUpArgs(name), `--auth-key=${authKey}`],
       signal,
     });
     if (result.exitCode !== 0) {
@@ -118,35 +82,37 @@ export class TailscaleService {
     this.options.events.onConnected(id);
   }
 
-  private async startManualLogin({ client, id, name, signal }: NamedSandboxTarget): Promise<void> {
-    const result = await client.exec({
-      id,
-      cmd: [
-        "sh",
-        "-c",
-        'nohup "$@" >/tmp/tailscale.log 2>&1 </dev/null &',
-        "sh",
-        ...createUpArgs(name),
-      ],
-      signal,
-    });
-    if (result.exitCode !== 0) {
-      throw new Error("Tailscale login could not be started");
-    }
-    const url = await pollUntil({
-      attempts: 36,
+  private createUpArgs(name: string): SbxCommand {
+    return [
+      "tailscale",
+      `--socket=${TAILSCALE_SOCKET}`,
+      "up",
+      `--hostname=${sanitizeHostname(name)}`,
+      "--accept-dns=false",
+      "--netfilter-mode=off",
+    ];
+  }
+
+  private waitForStatus({ client, id, signal }: SandboxTarget): Promise<TailscaleStatus> {
+    return pollUntil({
+      attempts: 60,
       intervalMs: 5000,
       signal,
-      timeoutMessage: "Tailscale login link did not appear",
+      timeoutMessage: "Tailscale did not become ready in the sandbox",
       read: async () => {
-        const output = await client.exec({
+        const result = await client.exec({
           id,
-          cmd: ["sh", "-c", "cat /tmp/tailscale.log 2>/dev/null"],
+          cmd: ["tailscale", `--socket=${TAILSCALE_SOCKET}`, "status", "--json"],
           signal,
         });
-        return output.stdout.match(/https:\/\/login\.tailscale\.com\/\S+/)?.[0];
+        if (result.exitCode !== 0) {
+          return undefined;
+        }
+        const status = JSON.parse(result.stdout) as TailscaleStatus;
+        return status.BackendState === "NeedsLogin" || status.BackendState === "Running"
+          ? status
+          : undefined;
       },
     });
-    this.options.events.onLogin(url, id);
   }
 }

@@ -33,7 +33,6 @@ declare module "orca" {
   interface PluginPanelEvents {
     "sbx.updated": { sandboxes: SbxSandbox[] };
     "sbx.dockerLoginRequired": { reason?: string };
-    "sbx.tailscaleLogin": { url: string; sandboxId: string };
     "sbx.tailscaleConnected": { sandboxId: string };
     "sbx.operationError": { sandboxId: string; message: string };
   }
