@@ -30,6 +30,6 @@ jobs:
                           --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
                           -t "$HUB/$kit:$version" -t "$HUB/$kit:${GITHUB_SHA::7}"
                   }
-                  push orca-server 0.1.0
+                  push orca-server 0.1.1
                   push tailscale 3.1.2
-                  push base-set 0.2.2
+                  push base-set 0.2.3
