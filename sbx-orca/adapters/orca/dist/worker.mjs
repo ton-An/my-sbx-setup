@@ -11103,6 +11103,10 @@ var TailscaleService = class {
 var AUTH_CONFIG_KEY = "authConfig";
 var DOCKER_PAT_KEY = "dockerPat";
 var TAILSCALE_SECRET_KEY = "tailscaleClientSecret";
+function normalizeTailnet(value) {
+  const tailnet = value?.trim() ?? "";
+  return tailnet === "-" ? "" : tailnet;
+}
 var OrcaAuthStore = class {
   constructor(orca) {
     this.orca = orca;
@@ -11143,7 +11147,7 @@ var OrcaAuthStore = class {
     const previous = await this.readConfig();
     const config = {
       dockerUsername: input.dockerUsername.trim() || previous.dockerUsername,
-      tailnet: input.tailnet.trim() || previous.tailnet || "-",
+      tailnet: normalizeTailnet(input.tailnet),
       tailscaleClientId: input.tailscaleClientId.trim() || previous.tailscaleClientId
     };
     const pat = input.dockerPat.trim() || await this.orca.secrets.get(DOCKER_PAT_KEY);
@@ -11177,7 +11181,7 @@ var OrcaAuthStore = class {
     const record = await this.orca.storage.get(AUTH_CONFIG_KEY);
     return {
       dockerUsername: record?.dockerUsername ?? "",
-      tailnet: record?.tailnet || "-",
+      tailnet: normalizeTailnet(record?.tailnet),
       tailscaleClientId: record?.tailscaleClientId ?? ""
     };
   }

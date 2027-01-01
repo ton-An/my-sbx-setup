@@ -6,7 +6,7 @@ import {
   type PluginRequestInput,
   type PluginRequests,
 } from "orca";
-import { panelState } from "./panel-state";
+import { parseKitRefs, parseTtlSeconds, panelState } from "./panel-state";
 
 export async function runRequest<K extends keyof PluginRequests>(
   request: K,
@@ -64,6 +64,7 @@ export async function saveAuth(): Promise<void> {
 }
 
 export async function clearAuth(): Promise<void> {
+  set(panelState.confirmClear, false);
   if (await runRequest("sbx.auth.clear", {})) {
     set(panelState.dockerPat, "");
     set(panelState.tailscaleClientSecret, "");
@@ -71,19 +72,27 @@ export async function clearAuth(): Promise<void> {
   }
 }
 
+export async function removeSandbox(id: string): Promise<void> {
+  set(panelState.pendingDelete, null);
+  await runRequest("sbx.remove", { id });
+}
+
 export async function createSandbox(): Promise<void> {
   const name = read(panelState.sandboxName).trim();
-  const refs = read(panelState.kitRefs)
-    .split(/[\n,]/)
-    .map((entry) => entry.trim())
-    .filter(Boolean);
-  if (!name || refs.length === 0) {
+  const refs = parseKitRefs(read(panelState.kitRefs));
+  const ttlSeconds = parseTtlSeconds(read(panelState.ttlSeconds));
+  if (!name || refs.length === 0 || ttlSeconds === undefined) {
+    set(panelState.error, "Enter a sandbox name, at least one kit reference, and a positive whole-number TTL.");
+    return;
+  }
+  if (!read(panelState.authStatus)?.dockerConfigured) {
+    set(panelState.error, "Save Docker credentials in Settings before creating a sandbox.");
     return;
   }
   if (await runRequest("sbx.create", {
     name,
     kitRefs: refs,
-    ttlSeconds: Number(read(panelState.ttlSeconds)),
+    ttlSeconds,
   })) {
     set(panelState.sandboxName, "");
   }

@@ -18,9 +18,9 @@ panel requests. Esbuild bundles the core, SDK and panel into the committed
 4. Approve the plugin in Settings → Plugins and grant `storage:own` and
    `secrets:own`. Open SBX Orca → Settings and enter:
    - Docker username and PAT
-   - Tailnet name, or `-` for the default tailnet
+   - Tailnet name (leave blank for the default tailnet)
    - Tailscale OAuth client ID and secret
-5. Press **Save login**. The Docker PAT exchange is checked before storing the
+5. Press **Save credentials**. The Docker PAT exchange is checked before storing the
    credentials. Tailscale credentials are not tested with a separate request;
    the first automatic join uses them and reports any failure. Password inputs
    are masked, cleared after saving, and never read back into the panel.
@@ -30,7 +30,7 @@ panel requests. Esbuild bundles the core, SDK and panel into the committed
 - Docker's PAT and Tailscale's client secret live only in `orca.secrets`.
   The SDK caches short-lived Docker bearer tokens in worker memory; its token
   source reads the PAT from Orca only when renewal is required. Tailscale API
-  tokens are also short-lived and memory-only. **Clear saved login** deletes
+  tokens are also short-lived and memory-only. **Clear saved credentials** deletes
   both long-lived secrets and discards both clients.
 - For each sandbox, the core mints a **single-use, ephemeral, pre-approved,
   `tag:sandbox` auth key**. After creation or start it probes for Tailscale and
@@ -39,7 +39,7 @@ panel requests. Esbuild bundles the core, SDK and panel into the committed
   storage, ordinary settings, or sandbox environment metadata, and Tailscale
   revokes it after use. The long-lived OAuth secret never enters the sandbox.
 - If Tailscale OAuth is not configured, the one-time browser login link remains
-  as a manual fallback.
+  available for manual login.
 - Non-secret username, tailnet, client ID, kit refs, TTL, and sandbox state use
   `orca.storage`. TTL defaults to 3600 seconds (one hour). Persistent atoms and
   `derived` provide panel state; no custom state files or external library.
