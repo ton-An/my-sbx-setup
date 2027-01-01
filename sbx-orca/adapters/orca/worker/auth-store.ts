@@ -95,8 +95,7 @@ export class OrcaAuthStore {
   }
 
   private normalizeTailnet(value: string | undefined): string {
-    const tailnet = value?.trim() ?? "";
-    return tailnet === "-" ? "" : tailnet;
+    return value?.trim() ?? "";
   }
 
   private async readConfig(): Promise<AuthConfig> {

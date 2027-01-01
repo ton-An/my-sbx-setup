@@ -11142,8 +11142,7 @@ var OrcaAuthStore = class {
     return this.status();
   }
   normalizeTailnet(value) {
-    const tailnet = value?.trim() ?? "";
-    return tailnet === "-" ? "" : tailnet;
+    return value?.trim() ?? "";
   }
   async readConfig() {
     const record = await this.orca.storage.get(AUTH_CONFIG_KEY);
