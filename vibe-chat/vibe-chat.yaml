@@ -1,0 +1,16 @@
+# syntax=docker/sandbox-kit:3
+# yaml-language-server: $schema=https://raw.githubusercontent.com/docker/sandbox-kit-spec/main/schema/kit.schema.json
+schemaVersion: "3"
+kind: mixin
+displayName: vibe chat
+description: Declare the ACP entry point that ships with Vibe, so chat clients attach to it instead of a terminal
+version: "1.0.0"
+
+requires: ["vibe"]
+
+capabilities:
+    - type: com.docker.sandbox/acp@1
+      optional: true
+      config:
+          agent: vibe
+          command: ["/home/agent/.local/bin/vibe-acp"]
