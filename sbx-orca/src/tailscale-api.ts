@@ -85,7 +85,8 @@ export class TailscaleApi {
       response = await send();
     }
     if (!response.ok) {
-      throw new Error(`Tailscale API request failed: HTTP ${response.status}`);
+      const detail = (await response.text()).trim().slice(0, 300);
+      throw new Error(`Tailscale API request failed: HTTP ${response.status}${detail ? `: ${detail}` : ""}`);
     }
     return response.json() as Promise<T>;
   }
@@ -105,12 +106,13 @@ export class TailscaleApi {
       signal: timeoutSignal(signal),
     });
     if (!response.ok) {
-      throw new Error(`Tailscale token exchange failed: HTTP ${response.status}`);
+      const detail = (await response.text()).trim().slice(0, 300);
+      throw new Error(`Tailscale token exchange failed: HTTP ${response.status}${detail ? `: ${detail}` : ""}`);
     }
     const data = await response.json() as OAuthTokenResponse;
     return {
       value: data.access_token,
-      expiresAt: tokenExpiry(data.access_token),
+      expiresAt: tokenExpiry(data.access_token, data.expires_in),
     };
   }
 }
