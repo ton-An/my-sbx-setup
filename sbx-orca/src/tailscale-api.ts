@@ -110,7 +110,7 @@ export class TailscaleApi {
     const data = await response.json() as OAuthTokenResponse;
     return {
       value: data.access_token,
-      expiresAt: tokenExpiry(data.access_token, data.expires_in),
+      expiresAt: tokenExpiry(data.access_token),
     };
   }
 }

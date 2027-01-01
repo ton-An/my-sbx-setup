@@ -3898,10 +3898,10 @@ async function pollUntil({
 }
 
 // src/oauth.ts
-function tokenExpiry(token, expiresIn) {
+function tokenExpiry(token) {
   const payload = token.split(".")[1];
   if (!payload) {
-    return new Date(Date.now() + expiresIn * 1e3);
+    throw new Error("OAuth access token is not a JWT");
   }
   const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
   return new Date(claims.exp * 1e3);
@@ -3922,7 +3922,7 @@ async function exchangeDockerToken(credentials, signal) {
   const data = await response.json();
   return {
     value: data.access_token,
-    expiry: tokenExpiry(data.access_token, data.expires_in)
+    expiry: tokenExpiry(data.access_token)
   };
 }
 var DockerPatTokenSource = class {
@@ -10973,7 +10973,7 @@ var TailscaleApi = class {
     const data = await response.json();
     return {
       value: data.access_token,
-      expiresAt: tokenExpiry(data.access_token, data.expires_in)
+      expiresAt: tokenExpiry(data.access_token)
     };
   }
 };

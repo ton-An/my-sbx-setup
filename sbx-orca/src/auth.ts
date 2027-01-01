@@ -26,7 +26,7 @@ export async function exchangeDockerToken(
   const data = await response.json() as OAuthTokenResponse;
   return {
     value: data.access_token,
-    expiry: tokenExpiry(data.access_token, data.expires_in),
+    expiry: tokenExpiry(data.access_token),
   };
 }
 
