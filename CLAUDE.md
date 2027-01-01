@@ -165,6 +165,10 @@ git push cloud main        # later: git pull cloud main
   the base `mistral` service and the regional `mistral-regional` service, whose cloud custom secret lists both hosts.
 - Two kits must not write the same file. The Vibe config belongs only in `vibe-config`.
 - Lifecycle hooks only see environment variables that are listed under `env:`.
+- A network-policy allow entry covers that host only; `*.kettu.sh` would be needed for subdomains.
+  `https://kettu.sh/install` 301-redirects to `www.kettu.sh`, so the install allow list needs both.
+  Never pipe a download into `sh` (`curl ... | sh -s`): a refused fetch leaves `sh` with empty input,
+  it exits 0, `set -e` never fires, and the missing binary then fails the hook with status 127.
 
 ## The VS Code fork
 

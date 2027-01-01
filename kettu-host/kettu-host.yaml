@@ -4,7 +4,7 @@ schemaVersion: "3"
 kind: mixin
 displayName: kettu-host
 description: Kettu headless host on loopback, paired through Tailscale
-version: "0.1.1"
+version: "0.1.2"
 
 args:
   version:
@@ -19,6 +19,7 @@ capabilities:
           install:
               allow:
                   - "kettu.sh"
+                  - "www.kettu.sh"
                   - "download.kettu.sh"
                   - "github.com"
                   - "objects.githubusercontent.com"
@@ -39,7 +40,10 @@ capabilities:
                     - |
                         set -eu
                         export HOME=/home/agent
-                        curl -fsSL https://kettu.sh/install | sh -s -- --version "${KETTU_VERSION}" --no-service
+                        installer=/tmp/kettu-install.sh
+                        curl -fsSL https://kettu.sh/install -o "$installer"
+                        test -s "$installer"
+                        sh "$installer" --version "${KETTU_VERSION}" --no-service
                         /home/agent/.local/bin/kettu --version
                 user: "agent"
                 env: [KETTU_VERSION]

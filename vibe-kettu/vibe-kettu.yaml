@@ -4,7 +4,7 @@ schemaVersion: "3"
 kind: set
 displayName: Mistral Vibe with Kettu host and Tailscale
 description: Vibe, its Mistral configuration, a loopback Kettu host, and private Tailscale pairing
-version: "0.1.1"
+version: "0.1.2"
 
 kits:
     - ref: ghcr.io/ton-an/my-sbx-setup/vibe:latest
