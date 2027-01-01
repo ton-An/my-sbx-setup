@@ -7,7 +7,7 @@
   "version": "0.3.0",
   "description": "Create, start, stop and delete Docker Cloud Sandboxes from Orca. Docker PAT and Tailscale OAuth credentials stay in Orca's encrypted secret store; each sandbox joins Tailscale automatically with a single-use key.",
   "engines": {
-    "orca": ">=1.4.246"
+    "orca": ">=1.4.247"
   },
   "pluginApi": 1,
   "main": "dist/worker.mjs",
