@@ -12,7 +12,7 @@ Docker Sandboxes (`sbx`) setup for Mistral Vibe, locally and in Docker's cloud.
 | `vibe-acp/` | Vibe ACP wrapper for Narwhal cloud-session tools; see [its README](vibe-acp/README.md) |
 | `github/` | GitHub injection rules for git push and the API |
 | `dep-docs/` | Hosts the sandbox may reach |
-| `vibe-cloud/` | Vibe and the shared kits, merged into one kit for the cloud |
+| `vibe-cloud/` | Vibe, the shared kits and the Orca server + Tailscale, merged into one kit for the cloud |
 | `.github/workflows/publish-kits.yml` | Publishes the kits to ghcr.io and `vibe-cloud` to Docker Hub, which the cloud needs. Repo variable `DOCKERHUB_USERNAME`, secret `DOCKERHUB_TOKEN` |
 
 Clone this repo to `~/sbx`:
