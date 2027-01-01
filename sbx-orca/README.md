@@ -13,7 +13,7 @@ in the repo, settings, or plaintext files.
 | `adapters/orca/` | Thin Orca adapter: panel, secret/storage integration and worker handlers |
 | `adapters/orca/dist/` | Committed runnable worker/panel bundles and third-party notices; generated, do not edit |
 | `scripts/build.mjs` | Reproducible esbuild build for both plugin entries |
-| `kits/` | v3 kits: `tailscale` (v3.1.3, automatic OAuth join), `orca-server`, `base-set` |
+| `kits/` | v3 kits: `tailscale` (v3.1.4, automatic OAuth join), `orca-server`, `base-set` |
 
 ## Develop
 
@@ -58,4 +58,4 @@ currently does not declare a license.
 - Pairing: every sandbox row has a **Pair** button; the worker mints the access link inside the sandbox (`orca-ide pair --address <node>.<tailnet>:6768`, as the `agent` user) and the panel displays it next to the server. The one remaining manual step is pasting the link into Orca's Settings → Remote Orca Servers → Add Server — Orca's plugin API exposes no way to register a paired server, and the desktop does not handle `orca://` pairing deep links.
 - `kits/orca-server` runtime egress hosts are provisional until confirmed from policy logs.
 - The default `docker.io/sbx/shell:1.0.0` workload is published for linux/amd64 and linux/arm64 and works for a plain-shell smoke test. Existing panels with the former invalid `docker.io/docker/sbx-kit-shell:1.0.0` value are migrated automatically.
-- The refs under `docker.io/antonswebfabrik/` are **publish targets** for the full Orca/Tailscale setup. Run `.github/workflows/publish-orca-kits.yml` through workflow dispatch to push `orca-server:0.1.1`, `tailscale:3.1.3`, then `base-set:0.2.4` to Docker Hub with version, commit-SHA, and `latest` tags before using `base-set`. Kit and secret changes require sandbox recreation. TTL defaults to 3600 seconds; expired sandboxes stop so they can be resumed.
+- The refs under `docker.io/antonswebfabrik/` are **publish targets** for the full Orca/Tailscale setup. Run `.github/workflows/publish-orca-kits.yml` through workflow dispatch to push `orca-server:0.1.1`, `tailscale:3.1.4`, then `base-set:0.2.5` to Docker Hub with version, commit-SHA, and `latest` tags before using `base-set`. Kit and secret changes require sandbox recreation. TTL defaults to 3600 seconds; expired sandboxes stop so they can be resumed.

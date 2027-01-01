@@ -4,7 +4,7 @@ schemaVersion: "3"
 kind: mixin
 displayName: tailscale
 description: Tailscale userspace node with worker-driven login and TCP serve for Orca
-version: "3.1.3"
+version: "3.1.4"
 
 args:
   port:
@@ -18,8 +18,7 @@ capabilities:
       config:
           install:
               allow:
-                  - "deb.debian.org"
-                  - "dhi.io"
+                  - "pkgs.tailscale.com"
           runtime:
               allow:
                   - "tailscale.com"
@@ -34,11 +33,26 @@ capabilities:
                     - -c
                     - |
                         set -eu
-                        apt-get update
-                        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tailscale
-                        tailscaled --version
+                        machine=$(uname -m)
+                        case "$machine" in
+                            x86_64) arch=amd64 ;;
+                            aarch64) arch=arm64 ;;
+                            *) arch=$machine ;;
+                        esac
+                        index=$(curl -fsSL 'https://pkgs.tailscale.com/stable/?mode=json' | tr -d '[:space:]')
+                        tarballs=$(printf '%s' "$index" | sed -n 's/.*"Tarballs":{\([^}]*\)}.*/\1/p')
+                        tarball=$(printf '%s' "$tarballs" | sed -n 's/.*"'"$arch"'":"\([^"]*\)".*/\1/p')
+                        test -n "$tarball"
+                        curl -fsSL "https://pkgs.tailscale.com/stable/$tarball" -o /tmp/tailscale.tgz
+                        mkdir -p /usr/local/bin
+                        tar -xzf /tmp/tailscale.tgz -C /tmp
+                        cp /tmp/tailscale_[0-9]*/tailscale /usr/local/bin/tailscale
+                        cp /tmp/tailscale_[0-9]*/tailscaled /usr/local/bin/tailscaled
+                        chmod 0755 /usr/local/bin/tailscale /usr/local/bin/tailscaled
+                        rm -rf /tmp/tailscale.tgz /tmp/tailscale_[0-9]*
+                        tailscale --version
                 user: "0"
-                description: Install Tailscale from the image's apt mirrors
+                description: Install Tailscale from the static release tarball
           startup:
               - command:
                     - sh
