@@ -28,6 +28,8 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0   # the kit diff needs the pre-push commit
             - uses: docker/setup-qemu-action@v3   # Vibe's arm64 build runs commands
             - uses: docker/setup-buildx-action@v3
             - uses: docker/login-action@v3
@@ -43,6 +45,10 @@ jobs:
               run: |
                   set -eu
                   image="ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr 'A-Z' 'a-z')"
+                  if docker buildx imagetools inspect "$image/vibe:$VIBE_VERSION" >/dev/null 2>&1; then
+                      echo "vibe:$VIBE_VERSION is published already; bump VIBE_VERSION or delete the tag to rebuild it"
+                      exit 0
+                  fi
                   git clone -q --depth 1 https://github.com/docker/sbx-kits-contrib.git "$RUNNER_TEMP/contrib"
                   docker buildx build "$RUNNER_TEMP/contrib/vibe" -f "$RUNNER_TEMP/contrib/vibe/vibe.yaml" --push \
                       --build-arg "version=$VIBE_VERSION" \
@@ -60,10 +66,28 @@ jobs:
                       kit=$1; shift
                       docker buildx build "$kit" -f "$kit/$kit.yaml" --push \
                           --platform linux/amd64,linux/arm64 \
+                          --provenance=false --sbom=false \
+                          --cache-from "type=gha,scope=$kit" \
+                          --cache-to "type=gha,scope=$kit" \
                           --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
                           -t "$image/$kit:latest" -t "$image/$kit:${GITHUB_SHA::7}" "$@"
                   }
                   kits=$(for d in */; do d=${d%/}; if [ -f "$d/$d.yaml" ]; then echo "$d"; fi; done)
                   sets=$(grep -l '^kind: set' $(for k in $kits; do echo "$k/$k.yaml"; done) | cut -d/ -f1)
-                  for k in $kits; do echo "$sets" | grep -qx "$k" || push "$k"; done
+                  before="${{ github.event.before }}"
+                  if [ -n "$before" ] && [ "$before" != "0000000000000000000000000000000000000000" ] \
+                      && changed=$(git diff --name-only "$before" HEAD); then
+                      :
+                  else
+                      echo "no usable pre-push commit; rebuilding every kit"
+                      changed=$(printf '%s\n' $kits)
+                  fi
+                  for k in $kits; do
+                      echo "$sets" | grep -qx "$k" && continue
+                      if printf '%s\n' "$changed" | grep -q "^$k/"; then
+                          push "$k"
+                      else
+                          echo "skip $k: unchanged"
+                      fi
+                  done
                   for k in $sets; do push "$k" -t "$HUB/$k:latest" -t "$HUB/$k:${GITHUB_SHA::7}"; done
