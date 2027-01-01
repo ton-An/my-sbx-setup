@@ -10965,7 +10965,7 @@ var SandboxController = class {
 };
 
 // src/tags.ts
-var DEFAULT_TAILSCALE_TAG = "tag:sandbox";
+var DEFAULT_TAILSCALE_TAG = "tag:ai-sandbox";
 function normalizeTag(value) {
   const trimmed = value?.trim() ?? "";
   if (!trimmed) {

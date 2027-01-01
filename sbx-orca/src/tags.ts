@@ -1,4 +1,4 @@
-export const DEFAULT_TAILSCALE_TAG = "tag:sandbox";
+export const DEFAULT_TAILSCALE_TAG = "tag:ai-sandbox";
 
 export function normalizeTag(value: string | undefined): string {
   const trimmed = value?.trim() ?? "";

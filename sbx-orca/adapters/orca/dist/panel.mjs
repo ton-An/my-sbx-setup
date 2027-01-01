@@ -29,7 +29,7 @@ import {
 import { atom, derived, read } from "orca";
 
 // src/tags.ts
-var DEFAULT_TAILSCALE_TAG = "tag:sandbox";
+var DEFAULT_TAILSCALE_TAG = "tag:ai-sandbox";
 
 // adapters/orca/src/panel-state.ts
 var DEFAULT_KIT_REFS = "docker.io/sbx/shell:1.0.0";
@@ -361,13 +361,13 @@ function SettingsPage() {
             Field,
             {
               label: "Tailscale tag",
-              description: "Tag for the sandbox auth keys; the OAuth client must be scoped to it. Leave blank for tag:sandbox.",
+              description: `Tag for the sandbox auth keys; the OAuth client must be scoped to it. Leave blank for ${DEFAULT_TAILSCALE_TAG}.`,
               children: /* @__PURE__ */ jsx2(
                 Input,
                 {
                   label: "Tailscale tag",
                   labelHidden: true,
-                  placeholder: "tag:sandbox",
+                  placeholder: DEFAULT_TAILSCALE_TAG,
                   value: read4(panelState.tailscaleTag),
                   onChange: (value) => set3(panelState.tailscaleTag, value)
                 }
@@ -387,7 +387,7 @@ function SettingsPage() {
             Field,
             {
               label: "Tailscale OAuth client secret",
-              description: "Requires auth_keys write scoped to tag:sandbox.",
+              description: "Requires auth_keys write scoped to the Tailscale tag above.",
               children: /* @__PURE__ */ jsx2(
                 Input,
                 {
