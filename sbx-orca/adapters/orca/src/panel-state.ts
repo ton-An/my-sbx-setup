@@ -3,6 +3,7 @@ import type { SbxAuthStatus, SbxSandbox } from "./protocol";
 
 export const DEFAULT_KIT_REFS = "docker.io/sbx/shell:1.0.0";
 
+const page = atom<"sandboxes" | "settings">("sandboxes");
 const sandboxes = atom<readonly SbxSandbox[]>("sandboxes", [], { persist: "storage" });
 const kitRefs = atom("kitRefs", DEFAULT_KIT_REFS, { persist: "storage" });
 const ttlSeconds = atom("ttlSeconds", "3600", { persist: "storage" });
@@ -19,6 +20,7 @@ const tailscaleLogin = atom<string | null>(null);
 const tailscaleConnected = atom(false);
 
 export const panelState = {
+  page,
   sandboxes,
   kitRefs,
   ttlSeconds,

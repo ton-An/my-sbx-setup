@@ -16,7 +16,7 @@ panel requests. Esbuild bundles the core, SDK and panel into the committed
 3. In Tailscale, create `tag:sandbox` and an OAuth client with **`auth_keys`
    write** scoped to that tag. See [Tailscale OAuth clients](https://tailscale.com/kb/1215/oauth-clients).
 4. Approve the plugin in Settings → Plugins and grant `storage:own` and
-   `secrets:own`. Open SBX Orca and enter:
+   `secrets:own`. Open SBX Orca → Settings and enter:
    - Docker username and PAT
    - Tailnet name, or `-` for the default tailnet
    - Tailscale OAuth client ID and secret
@@ -53,7 +53,8 @@ panel requests. Esbuild bundles the core, SDK and panel into the committed
 |---|---|
 | `orca-plugin.json` | Manifest v2 loading `dist/worker.mjs` and `dist/panel.mjs` |
 | `worker/main.ts` | Thin Orca credential/storage/event adapter and panel handlers |
-| `src/panel.tsx` | Masked credential inputs, saved-status badges, kit refs, TTL, sandbox controls |
+| `src/panel.tsx` | Sandbox status, page navigation and sandbox controls |
+| `src/_settings-page.tsx` | Masked credential inputs, kit refs and TTL |
 | `src/protocol.ts` | Typed panel ↔ worker contract; never includes saved secret values |
 | `dist/` | Generated runnable bundles and third-party notices; commit after every build |
 | `../../src/` | Shared SDK operations, token renewal, exec polling and Tailscale setup |

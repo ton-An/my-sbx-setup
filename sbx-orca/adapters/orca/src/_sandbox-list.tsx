@@ -33,7 +33,7 @@ export function SandboxList() {
   return (
     <Stack gap="md">
       {sandboxes.length === 0 ? (
-        <Text>No sandboxes yet. Save the Docker login, then create one above.</Text>
+        <Text>No sandboxes yet. Open Settings to save the Docker login, then create one.</Text>
       ) : null}
       {sandboxes.map((sandbox) => <SandboxRow key={sandbox.id} sandbox={sandbox} />)}
     </Stack>
