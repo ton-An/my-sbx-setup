@@ -5,12 +5,13 @@
 schemaVersion: "3"
 kind: set
 displayName: Mistral Vibe with this repo's kits
-version: "1.1.1"
+version: "1.1.2"
 
 kits:
     - ref: ghcr.io/ton-an/my-sbx-setup/vibe:latest   # version: VIBE_VERSION in the workflow
     - ref: ghcr.io/ton-an/my-sbx-setup/vibe-config:latest
     - ref: ghcr.io/ton-an/my-sbx-setup/dep-docs:latest
     - ref: ghcr.io/ton-an/my-sbx-setup/github:latest
+    - ref: ghcr.io/ton-an/my-sbx-setup/vibe-chat:latest
     - ref: docker.io/antonswebfabrik/orca-server:0.1.1
     - ref: docker.io/antonswebfabrik/tailscale:3.1.4
