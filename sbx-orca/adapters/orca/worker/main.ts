@@ -96,4 +96,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     await controller.remove(id, signal);
     return { ok: true };
   }));
+
+  orca.panels.handle("sbx.pair", ({ id }, { signal }) => respond(async () => {
+    const pairingUrl = await controller.pair(id, signal);
+    return { pairingUrl };
+  }));
 }

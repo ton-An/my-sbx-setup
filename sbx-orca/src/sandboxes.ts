@@ -4,6 +4,7 @@ import type {
   SbxSandbox,
 } from "./client.js";
 import { errorMessage } from "./errors.js";
+import { mintPairingLink } from "./pairing.js";
 import type { TailscaleService } from "./tailscale.js";
 
 export type SandboxOperationKind = "create" | "start" | "stop" | "remove";
@@ -102,6 +103,10 @@ export class SandboxController {
       this.emit({ sandboxId: id, kind: "remove", phase: "done" });
     });
     await this.refresh(signal);
+  }
+
+  async pair(id: string, signal?: AbortSignal): Promise<string> {
+    return mintPairingLink(this.options.docker, id, signal);
   }
 
   private emit(event: SandboxOperationEvent): void {

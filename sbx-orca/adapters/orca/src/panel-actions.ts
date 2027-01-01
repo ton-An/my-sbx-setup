@@ -4,6 +4,7 @@ import {
   set,
   update,
   type PluginRequestInput,
+  type PluginRequestOutput,
   type PluginRequests,
 } from "orca";
 import {
@@ -35,15 +36,14 @@ export async function runRequest<K extends keyof PluginRequests>(
   request: K,
   input: PluginRequestInput<K>,
   action: PendingAction,
-): Promise<boolean> {
+): Promise<PluginRequestOutput<K> | null> {
   beginAction(action);
   set(panelState.error, null);
   try {
-    await plugin.request(request, input, { timeoutMs: 120000 });
-    return true;
+    return await plugin.request(request, input, { timeoutMs: 120000 });
   } catch (cause) {
     set(panelState.error, String(cause));
-    return false;
+    return null;
   } finally {
     endAction(action);
   }
@@ -109,6 +109,13 @@ export async function stopSandbox(id: string): Promise<void> {
 export async function removeSandbox(id: string): Promise<void> {
   set(panelState.pendingDelete, null);
   await runRequest("sbx.remove", { id }, { kind: "remove", id });
+}
+
+export async function pairSandbox(id: string): Promise<void> {
+  const result = await runRequest("sbx.pair", { id }, { kind: "pair", id });
+  if (result) {
+    update(panelState.pairingLinks, (links) => ({ ...links, [id]: result.pairingUrl }));
+  }
 }
 
 export async function createSandbox(): Promise<void> {

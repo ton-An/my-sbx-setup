@@ -93,15 +93,19 @@ export class SbxClient {
     id,
     cmd,
     signal,
+    user = "0",
+    env,
   }: {
     readonly id: string;
     readonly cmd: SbxCommand;
     readonly signal?: AbortSignal;
+    readonly user?: string;
+    readonly env?: Record<string, string>;
   }): Promise<SbxExecResult> {
     const [file, ...args] = cmd;
     const sandbox = await this.get(id, signal);
     const execSignal = timeoutSignal(signal, 60000);
-    const process = await sandbox.command(file, ...args).start({ user: "0", signal: execSignal });
+    const process = await sandbox.command(file, ...args).start({ user, env, signal: execSignal });
     let cursor = "0";
     let stdout = "";
     let stderr = "";

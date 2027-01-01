@@ -2,10 +2,10 @@
 import {
   Button as Button3,
   Callout,
-  Field as Field2,
+  Field as Field3,
   Heading as Heading2,
   IconButton,
-  Input as Input2,
+  Input as Input3,
   read as read6,
   Row as Row3,
   set as set5,
@@ -15,7 +15,7 @@ import {
 } from "orca";
 
 // adapters/orca/src/_sandbox-list.tsx
-import { Badge, Button, EmptyState, read as read3, Row, set as set2, Spinner, Stack, Text } from "orca";
+import { Badge, Button, EmptyState, Field, Input, read as read3, Row, set as set2, Spinner, Stack, Text } from "orca";
 
 // adapters/orca/src/panel-actions.ts
 import {
@@ -34,10 +34,14 @@ var DEFAULT_TAILSCALE_TAG = "tag:ai-sandbox";
 // adapters/orca/src/panel-state.ts
 var DEFAULT_KIT_REFS = "docker.io/sbx/shell:1.0.0";
 var OPERATION_MESSAGES = {
+  refresh: "Refreshing\u2026",
   create: "Creating\u2026",
+  save: "Saving\u2026",
+  clear: "Clearing\u2026",
   start: "Starting\u2026",
   stop: "Stopping\u2026",
-  remove: "Deleting\u2026"
+  remove: "Deleting\u2026",
+  pair: "Creating pairing link\u2026"
 };
 var page = atom("sandboxes");
 var sandboxes = atom("sandboxes", [], { persist: "storage" });
@@ -53,6 +57,7 @@ var tailscaleTag = atom(DEFAULT_TAILSCALE_TAG);
 var authStatus = atom(null);
 var pendingActions = atom([]);
 var operations = atom({});
+var pairingLinks = atom({});
 var confirmClear = atom(false);
 var pendingDelete = atom(null);
 var error = atom(null);
@@ -71,6 +76,7 @@ var panelState = {
   authStatus,
   pendingActions,
   operations,
+  pairingLinks,
   confirmClear,
   pendingDelete,
   error
@@ -146,11 +152,10 @@ async function runRequest(request, input, action) {
   beginAction(action);
   set(panelState.error, null);
   try {
-    await plugin.request(request, input, { timeoutMs: 12e4 });
-    return true;
+    return await plugin.request(request, input, { timeoutMs: 12e4 });
   } catch (cause) {
     set(panelState.error, String(cause));
-    return false;
+    return null;
   } finally {
     endAction(action);
   }
@@ -209,6 +214,12 @@ async function removeSandbox(id) {
   set(panelState.pendingDelete, null);
   await runRequest("sbx.remove", { id }, { kind: "remove", id });
 }
+async function pairSandbox(id) {
+  const result = await runRequest("sbx.pair", { id }, { kind: "pair", id });
+  if (result) {
+    update(panelState.pairingLinks, (links) => ({ ...links, [id]: result.pairingUrl }));
+  }
+}
 async function createSandbox() {
   if (read2(createStatus)) {
     return;
@@ -235,29 +246,41 @@ async function createSandbox() {
 
 // adapters/orca/src/_sandbox-list.tsx
 import { jsx, jsxs } from "orca/jsx-runtime";
-var ROW_ACTIONS = ["start", "stop", "remove"];
+var ROW_ACTIONS = ["start", "stop", "remove", "pair"];
 function SandboxRow({ sandbox }) {
   const operation = read3(panelState.operations)[sandbox.id];
   const pendingKind = ROW_ACTIONS.find((kind) => isPending(kind, sandbox.id));
   const statusMessage = operation?.message ?? (pendingKind ? OPERATION_MESSAGES[pendingKind] : null);
-  return /* @__PURE__ */ jsxs(Row, { justify: "between", align: "center", gap: "sm", wrap: true, children: [
-    /* @__PURE__ */ jsxs(Stack, { gap: "xs", children: [
-      /* @__PURE__ */ jsx(Text, { children: sandbox.displayName ?? sandbox.id }),
-      /* @__PURE__ */ jsx(Badge, { tone: sandbox.status === "running" ? "success" : "accent", children: sandbox.status })
-    ] }),
-    statusMessage ? /* @__PURE__ */ jsxs(Row, { gap: "xs", align: "center", children: [
-      /* @__PURE__ */ jsx(Spinner, { label: statusMessage, labelHidden: true }),
-      /* @__PURE__ */ jsx(Text, { muted: true, size: "sm", children: statusMessage })
-    ] }) : read3(panelState.pendingDelete) === sandbox.id ? /* @__PURE__ */ jsxs(Stack, { gap: "xs", children: [
-      /* @__PURE__ */ jsx(Text, { tone: "danger", size: "sm", children: "Delete this sandbox? This cannot be undone." }),
-      /* @__PURE__ */ jsxs(Row, { gap: "xs", wrap: true, children: [
-        /* @__PURE__ */ jsx(Button, { variant: "ghost", onPress: () => set2(panelState.pendingDelete, null), children: "Cancel" }),
-        /* @__PURE__ */ jsx(Button, { tone: "danger", icon: "delete", onPress: () => void removeSandbox(sandbox.id), children: "Confirm delete" })
+  const pairingLink = read3(panelState.pairingLinks)[sandbox.id];
+  return /* @__PURE__ */ jsxs(Stack, { gap: "xs", children: [
+    /* @__PURE__ */ jsxs(Row, { justify: "between", align: "center", gap: "sm", wrap: true, children: [
+      /* @__PURE__ */ jsxs(Stack, { gap: "xs", children: [
+        /* @__PURE__ */ jsx(Text, { children: sandbox.displayName ?? sandbox.id }),
+        /* @__PURE__ */ jsx(Badge, { tone: sandbox.status === "running" ? "success" : "accent", children: sandbox.status })
+      ] }),
+      statusMessage ? /* @__PURE__ */ jsxs(Row, { gap: "xs", align: "center", children: [
+        /* @__PURE__ */ jsx(Spinner, { label: statusMessage, labelHidden: true }),
+        /* @__PURE__ */ jsx(Text, { muted: true, size: "sm", children: statusMessage })
+      ] }) : read3(panelState.pendingDelete) === sandbox.id ? /* @__PURE__ */ jsxs(Stack, { gap: "xs", children: [
+        /* @__PURE__ */ jsx(Text, { tone: "danger", size: "sm", children: "Delete this sandbox? This cannot be undone." }),
+        /* @__PURE__ */ jsxs(Row, { gap: "xs", wrap: true, children: [
+          /* @__PURE__ */ jsx(Button, { variant: "ghost", onPress: () => set2(panelState.pendingDelete, null), children: "Cancel" }),
+          /* @__PURE__ */ jsx(Button, { tone: "danger", icon: "delete", onPress: () => void removeSandbox(sandbox.id), children: "Confirm delete" })
+        ] })
+      ] }) : /* @__PURE__ */ jsxs(Row, { gap: "xs", wrap: true, children: [
+        /* @__PURE__ */ jsx(Button, { variant: "ghost", icon: "link", onPress: () => void pairSandbox(sandbox.id), children: "Pair" }),
+        sandbox.status === "running" ? /* @__PURE__ */ jsx(Button, { variant: "ghost", icon: "stop", onPress: () => void stopSandbox(sandbox.id), children: "Stop" }) : /* @__PURE__ */ jsx(Button, { variant: "ghost", icon: "play", onPress: () => void startSandbox(sandbox.id), children: "Start" }),
+        /* @__PURE__ */ jsx(Button, { variant: "ghost", tone: "danger", icon: "delete", onPress: () => set2(panelState.pendingDelete, sandbox.id), children: "Delete" })
       ] })
-    ] }) : /* @__PURE__ */ jsxs(Row, { gap: "xs", wrap: true, children: [
-      sandbox.status === "running" ? /* @__PURE__ */ jsx(Button, { variant: "ghost", icon: "stop", onPress: () => void stopSandbox(sandbox.id), children: "Stop" }) : /* @__PURE__ */ jsx(Button, { variant: "ghost", icon: "play", onPress: () => void startSandbox(sandbox.id), children: "Start" }),
-      /* @__PURE__ */ jsx(Button, { variant: "ghost", tone: "danger", icon: "delete", onPress: () => set2(panelState.pendingDelete, sandbox.id), children: "Delete" })
-    ] })
+    ] }),
+    pairingLink ? /* @__PURE__ */ jsx(
+      Field,
+      {
+        label: "Pairing link",
+        description: "Paste in Orca: Settings \u2192 Remote Orca Servers \u2192 Add Server.",
+        children: /* @__PURE__ */ jsx(Input, { label: "Pairing link", labelHidden: true, value: pairingLink })
+      }
+    ) : null
   ] });
 }
 function SandboxList() {
@@ -279,9 +302,9 @@ function SandboxList() {
 import {
   Button as Button2,
   Card,
-  Field,
+  Field as Field2,
   Heading,
-  Input,
+  Input as Input2,
   read as read4,
   Row as Row2,
   set as set3,
@@ -320,8 +343,8 @@ function SettingsPage() {
             /* @__PURE__ */ jsx2(Text2, { muted: true, size: "sm", children: "Loading credential status\u2026" })
           ] }) : null,
           status?.protection === "unavailable" ? /* @__PURE__ */ jsx2(Text2, { tone: "danger", size: "sm", children: "Orca's OS keyring is unavailable. Unlock it before saving credentials." }) : null,
-          /* @__PURE__ */ jsx2(Field, { label: "Docker username", children: /* @__PURE__ */ jsx2(
-            Input,
+          /* @__PURE__ */ jsx2(Field2, { label: "Docker username", children: /* @__PURE__ */ jsx2(
+            Input2,
             {
               label: "Docker username",
               labelHidden: true,
@@ -330,12 +353,12 @@ function SettingsPage() {
             }
           ) }),
           /* @__PURE__ */ jsx2(
-            Field,
+            Field2,
             {
               label: "Docker PAT",
               description: "Use a PAT with sandbox:use and Repo Read-only, not your account password.",
               children: /* @__PURE__ */ jsx2(
-                Input,
+                Input2,
                 {
                   label: "Docker PAT",
                   labelHidden: true,
@@ -347,8 +370,8 @@ function SettingsPage() {
               )
             }
           ),
-          /* @__PURE__ */ jsx2(Field, { label: "Tailnet", description: "Leave blank to use the default tailnet.", children: /* @__PURE__ */ jsx2(
-            Input,
+          /* @__PURE__ */ jsx2(Field2, { label: "Tailnet", description: "Leave blank to use the default tailnet.", children: /* @__PURE__ */ jsx2(
+            Input2,
             {
               label: "Tailnet",
               labelHidden: true,
@@ -358,12 +381,12 @@ function SettingsPage() {
             }
           ) }),
           /* @__PURE__ */ jsx2(
-            Field,
+            Field2,
             {
               label: "Tailscale tag",
               description: `Tag for the sandbox auth keys; the OAuth client must be scoped to it. Leave blank for ${DEFAULT_TAILSCALE_TAG}.`,
               children: /* @__PURE__ */ jsx2(
-                Input,
+                Input2,
                 {
                   label: "Tailscale tag",
                   labelHidden: true,
@@ -374,8 +397,8 @@ function SettingsPage() {
               )
             }
           ),
-          /* @__PURE__ */ jsx2(Field, { label: "Tailscale OAuth client ID", children: /* @__PURE__ */ jsx2(
-            Input,
+          /* @__PURE__ */ jsx2(Field2, { label: "Tailscale OAuth client ID", children: /* @__PURE__ */ jsx2(
+            Input2,
             {
               label: "Tailscale OAuth client ID",
               labelHidden: true,
@@ -384,12 +407,12 @@ function SettingsPage() {
             }
           ) }),
           /* @__PURE__ */ jsx2(
-            Field,
+            Field2,
             {
               label: "Tailscale OAuth client secret",
               description: "Requires auth_keys write scoped to the Tailscale tag above.",
               children: /* @__PURE__ */ jsx2(
-                Input,
+                Input2,
                 {
                   label: "Tailscale OAuth client secret",
                   labelHidden: true,
@@ -439,13 +462,13 @@ function SettingsPage() {
     ),
     /* @__PURE__ */ jsx2(Card, { title: "Sandbox defaults", description: "Applied when creating a sandbox.", children: /* @__PURE__ */ jsxs2(Stack2, { gap: "sm", children: [
       /* @__PURE__ */ jsx2(
-        Field,
+        Field2,
         {
           label: "Kit references",
           description: "Comma-separated or one per line; list the base workload first.",
           error: kitRefsMessage ?? void 0,
           children: /* @__PURE__ */ jsx2(
-            Input,
+            Input2,
             {
               label: "Kit references",
               labelHidden: true,
@@ -457,13 +480,13 @@ function SettingsPage() {
         }
       ),
       /* @__PURE__ */ jsx2(
-        Field,
+        Field2,
         {
           label: "TTL (seconds)",
           description: "Default: 3600 (one hour).",
           error: ttlMessage ?? void 0,
           children: /* @__PURE__ */ jsx2(
-            Input,
+            Input2,
             {
               label: "TTL (seconds)",
               labelHidden: true,
@@ -571,9 +594,9 @@ function SandboxPage() {
       /* @__PURE__ */ jsx3(Text3, { muted: true, size: "sm", children: "Loading credential status\u2026" })
     ] }) : null,
     status && !status.dockerConfigured ? /* @__PURE__ */ jsx3(Callout, { tone: "warning", icon: "warning", title: "Docker not configured", children: "Save your Docker credentials in Settings to create and manage sandboxes." }) : null,
-    /* @__PURE__ */ jsx3(Field2, { label: "Sandbox name", children: /* @__PURE__ */ jsxs3(Row3, { gap: "xs", children: [
+    /* @__PURE__ */ jsx3(Field3, { label: "Sandbox name", children: /* @__PURE__ */ jsxs3(Row3, { gap: "xs", children: [
       /* @__PURE__ */ jsx3(
-        Input2,
+        Input3,
         {
           label: "Sandbox name",
           labelHidden: true,
