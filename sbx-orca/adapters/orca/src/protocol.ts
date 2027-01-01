@@ -8,12 +8,14 @@ export interface SbxAuthInput {
   readonly tailnet: string;
   readonly tailscaleClientId: string;
   readonly tailscaleClientSecret: string;
+  readonly tailscaleTag: string;
 }
 
 export interface SbxAuthStatus {
   readonly dockerUsername: string;
   readonly tailnet: string;
   readonly tailscaleClientId: string;
+  readonly tailscaleTag: string;
   readonly dockerConfigured: boolean;
   readonly tailscaleConfigured: boolean;
   readonly protection: "os-keyring" | "unavailable";

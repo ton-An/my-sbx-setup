@@ -82,6 +82,18 @@ export function SettingsPage() {
               onChange={(value) => set(panelState.tailnet, value)}
             />
           </Field>
+          <Field
+            label="Tailscale tag"
+            description="Tag for the sandbox auth keys; the OAuth client must be scoped to it. Leave blank for tag:sandbox."
+          >
+            <Input
+              label="Tailscale tag"
+              labelHidden
+              placeholder="tag:sandbox"
+              value={read(panelState.tailscaleTag)}
+              onChange={(value) => set(panelState.tailscaleTag, value)}
+            />
+          </Field>
           <Field label="Tailscale OAuth client ID">
             <Input
               label="Tailscale OAuth client ID"

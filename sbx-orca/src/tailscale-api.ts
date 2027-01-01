@@ -1,5 +1,6 @@
 import { timeoutSignal } from "./async.js";
 import { tokenExpiry, type OAuthTokenResponse } from "./oauth.js";
+import { normalizeTag } from "./tags.js";
 
 const TAILSCALE_API = "https://api.tailscale.com/api/v2";
 
@@ -7,6 +8,7 @@ export interface TailscaleCredentials {
   readonly tailnet: string;
   readonly clientId: string;
   readonly clientSecret: string;
+  readonly tag: string;
 }
 
 interface CachedToken {
@@ -36,7 +38,7 @@ export class TailscaleApi {
               reusable: false,
               ephemeral: true,
               preauthorized: true,
-              tags: ["tag:sandbox"],
+              tags: [normalizeTag(credentials.tag)],
             },
           },
         },

@@ -67,6 +67,7 @@ export async function loadAuthStatus(): Promise<void> {
     set(panelState.dockerUsername, status.dockerUsername);
     set(panelState.tailnet, status.tailnet);
     set(panelState.tailscaleClientId, status.tailscaleClientId);
+    set(panelState.tailscaleTag, status.tailscaleTag);
   } catch (cause) {
     set(panelState.error, String(cause));
   }
@@ -79,6 +80,7 @@ export async function saveAuth(): Promise<void> {
     tailnet: read(panelState.tailnet),
     tailscaleClientId: read(panelState.tailscaleClientId),
     tailscaleClientSecret: read(panelState.tailscaleClientSecret),
+    tailscaleTag: read(panelState.tailscaleTag),
   }, { kind: "save" })) {
     set(panelState.dockerPat, "");
     set(panelState.tailscaleClientSecret, "");

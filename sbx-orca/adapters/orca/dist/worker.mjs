@@ -10964,6 +10964,16 @@ var SandboxController = class {
   }
 };
 
+// src/tags.ts
+var DEFAULT_TAILSCALE_TAG = "tag:sandbox";
+function normalizeTag(value) {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) {
+    return DEFAULT_TAILSCALE_TAG;
+  }
+  return trimmed.startsWith("tag:") ? trimmed : `tag:${trimmed}`;
+}
+
 // src/tailscale-api.ts
 var TAILSCALE_API = "https://api.tailscale.com/api/v2";
 var TailscaleApi = class {
@@ -10983,7 +10993,7 @@ var TailscaleApi = class {
               reusable: false,
               ephemeral: true,
               preauthorized: true,
-              tags: ["tag:sandbox"]
+              tags: [normalizeTag(credentials.tag)]
             }
           }
         },
@@ -11159,7 +11169,8 @@ var OrcaAuthStore = class {
     return config.tailscaleClientId && clientSecret ? {
       tailnet: config.tailnet,
       clientId: config.tailscaleClientId,
-      clientSecret
+      clientSecret,
+      tag: config.tailscaleTag
     } : void 0;
   }
   async status() {
@@ -11184,7 +11195,8 @@ var OrcaAuthStore = class {
     const config = {
       dockerUsername: input.dockerUsername.trim() || previous.dockerUsername,
       tailnet: this.normalizeTailnet(input.tailnet),
-      tailscaleClientId: input.tailscaleClientId.trim() || previous.tailscaleClientId
+      tailscaleClientId: input.tailscaleClientId.trim() || previous.tailscaleClientId,
+      tailscaleTag: normalizeTag(input.tailscaleTag)
     };
     const pat = input.dockerPat.trim() || await this.orca.secrets.get(DOCKER_PAT_KEY);
     const clientSecret = input.tailscaleClientSecret.trim() || await this.orca.secrets.get(TAILSCALE_SECRET_KEY);
@@ -11221,7 +11233,8 @@ var OrcaAuthStore = class {
     return {
       dockerUsername: record?.dockerUsername ?? "",
       tailnet: this.normalizeTailnet(record?.tailnet),
-      tailscaleClientId: record?.tailscaleClientId ?? ""
+      tailscaleClientId: record?.tailscaleClientId ?? "",
+      tailscaleTag: normalizeTag(record?.tailscaleTag)
     };
   }
   async protection() {

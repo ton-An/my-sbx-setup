@@ -1,4 +1,5 @@
 import { atom, derived, read } from "orca";
+import { DEFAULT_TAILSCALE_TAG } from "../../../src/tags.js";
 import type { SbxAuthStatus, SbxSandbox } from "./protocol";
 
 export const DEFAULT_KIT_REFS = "docker.io/sbx/shell:1.0.0";
@@ -34,6 +35,7 @@ const dockerPat = atom("");
 const tailnet = atom("");
 const tailscaleClientId = atom("");
 const tailscaleClientSecret = atom("");
+const tailscaleTag = atom(DEFAULT_TAILSCALE_TAG);
 const authStatus = atom<SbxAuthStatus | null>(null);
 const pendingActions = atom<readonly PendingAction[]>([]);
 const operations = atom<Readonly<Record<string, ActiveOperation>>>({});
@@ -52,6 +54,7 @@ export const panelState = {
   tailnet,
   tailscaleClientId,
   tailscaleClientSecret,
+  tailscaleTag,
   authStatus,
   pendingActions,
   operations,
