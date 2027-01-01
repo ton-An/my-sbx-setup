@@ -10658,13 +10658,15 @@ var SandboxAuthError = class extends Error {
 };
 function errorMessage(cause) {
   if (!(cause instanceof SandboxApiError)) {
-    return String(cause);
+    return cause instanceof Error ? cause.message : String(cause);
   }
+  const idempotencyKey = cause.idempotencyKey ? `
+Idempotency-Key: ${cause.idempotencyKey}` : "";
   const info = cause.info ? `
 ${cause.info}` : "";
   const details = cause.details ? `
 ${JSON.stringify(cause.details)}` : "";
-  return `${cause.message}${info}${details}`;
+  return `${cause.message}${idempotencyKey}${info}${details}`;
 }
 
 // src/async.ts
@@ -10763,12 +10765,16 @@ var SbxClient = class {
       timeoutSeconds: input.ttlSeconds ?? 3600,
       onTimeout: "stop"
     };
-    const operation = await this.client.sandboxes.beginCreate({ ...options, signal });
-    return this.operationView(operation, (sandbox) => this.sandboxResult(sandbox));
+    try {
+      const operation = await this.client.sandboxes.beginCreate({ ...options, signal });
+      return this.operationView(operation, (sandbox) => this.sandboxResult(sandbox));
+    } catch (cause) {
+      throw await this.createFailure(cause, input, signal);
+    }
   }
-  async list(signal) {
+  async list(signal, displayName) {
     const sandboxes = [];
-    for await (const sandbox of this.client.sandboxes.list({ signal })) {
+    for await (const sandbox of this.client.sandboxes.list({ signal, displayName })) {
       sandboxes.push(this.sandboxSummary(sandbox));
     }
     return sandboxes;
@@ -10814,6 +10820,31 @@ var SbxClient = class {
       await sleep2(500, void 0, { signal: execSignal });
     }
     throw new Error("Sandbox command timed out");
+  }
+  async createFailure(cause, input, signal) {
+    const request = [
+      `Create name: ${JSON.stringify(input.name)}`,
+      `Create kits: ${JSON.stringify(input.kitRefs.map((kit) => kit.ref))}`,
+      `Create TTL: ${input.ttlSeconds ?? 3600} seconds; on timeout: stop`
+    ].join("\n");
+    const message = `${request}
+${errorMessage(cause)}`;
+    if (!(cause instanceof SandboxApiError) || cause.statusCode !== 409) {
+      return new Error(message, { cause });
+    }
+    try {
+      const matches = (await this.list(signal, input.name)).filter(
+        (sandbox) => sandbox.displayName === input.name
+      );
+      const state = matches.length === 0 ? "No existing sandbox has that exact name." : `Existing sandboxes with that exact name: ${matches.map(
+        (sandbox) => `${sandbox.id} (${sandbox.status})`
+      ).join(", ")}`;
+      return new Error(`${message}
+${state}`, { cause });
+    } catch (readCause) {
+      return new Error(`${message}
+State read failed: ${errorMessage(readCause)}`, { cause });
+    }
   }
   sandboxSummary(sandbox) {
     const info = sandbox.info();

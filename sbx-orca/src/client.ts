@@ -1,4 +1,4 @@
-import { Client } from "@docker/sandbox-sdk";
+import { Client, SandboxApiError } from "@docker/sandbox-sdk";
 import { setTimeout as sleep } from "node:timers/promises";
 import type {
   CreateOptions,
@@ -7,6 +7,7 @@ import type {
   TokenSource,
 } from "@docker/sandbox-sdk";
 import { timeoutSignal } from "./async.js";
+import { errorMessage } from "./errors.js";
 
 export interface KitRef {
   readonly ref: string;
@@ -55,13 +56,17 @@ export class SbxClient {
       timeoutSeconds: input.ttlSeconds ?? 3600,
       onTimeout: "stop",
     };
-    const operation = await this.client.sandboxes.beginCreate({ ...options, signal });
-    return this.operationView(operation, (sandbox) => this.sandboxResult(sandbox));
+    try {
+      const operation = await this.client.sandboxes.beginCreate({ ...options, signal });
+      return this.operationView(operation, (sandbox) => this.sandboxResult(sandbox));
+    } catch (cause) {
+      throw await this.createFailure(cause, input, signal);
+    }
   }
 
-  async list(signal?: AbortSignal): Promise<SbxSandbox[]> {
+  async list(signal?: AbortSignal, displayName?: string): Promise<SbxSandbox[]> {
     const sandboxes: SbxSandbox[] = [];
-    for await (const sandbox of this.client.sandboxes.list({ signal })) {
+    for await (const sandbox of this.client.sandboxes.list({ signal, displayName })) {
       sandboxes.push(this.sandboxSummary(sandbox));
     }
     return sandboxes;
@@ -115,6 +120,35 @@ export class SbxClient {
       await sleep(500, undefined, { signal: execSignal });
     }
     throw new Error("Sandbox command timed out");
+  }
+
+  private async createFailure(
+    cause: unknown,
+    input: CreateSbxSandboxInput,
+    signal?: AbortSignal,
+  ): Promise<Error> {
+    const request = [
+      `Create name: ${JSON.stringify(input.name)}`,
+      `Create kits: ${JSON.stringify(input.kitRefs.map((kit) => kit.ref))}`,
+      `Create TTL: ${input.ttlSeconds ?? 3600} seconds; on timeout: stop`,
+    ].join("\n");
+    const message = `${request}\n${errorMessage(cause)}`;
+    if (!(cause instanceof SandboxApiError) || cause.statusCode !== 409) {
+      return new Error(message, { cause });
+    }
+    try {
+      const matches = (await this.list(signal, input.name)).filter(
+        (sandbox) => sandbox.displayName === input.name,
+      );
+      const state = matches.length === 0
+        ? "No existing sandbox has that exact name."
+        : `Existing sandboxes with that exact name: ${matches.map(
+          (sandbox) => `${sandbox.id} (${sandbox.status})`,
+        ).join(", ")}`;
+      return new Error(`${message}\n${state}`, { cause });
+    } catch (readCause) {
+      return new Error(`${message}\nState read failed: ${errorMessage(readCause)}`, { cause });
+    }
   }
 
   private sandboxSummary(sandbox: Sandbox): SbxSandbox {
