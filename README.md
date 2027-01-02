@@ -51,8 +51,8 @@ sbx --cloud secret set github                 # asks for a token, e.g. from gh a
 ```
 
 Use the same Mistral key for `mistral` and `mistral-regional`; Mistral accepts it across regions.
-Make `mistral-regional` a **service secret**. A `set-custom` secret keeps working for sandboxes that
-`sbx` itself creates, which wire the account's secrets in, but it is stored under the service type
+Keep `mistral-regional` a **service secret** unless you always create sandboxes with `sbx`. A
+`set-custom` secret keeps working for sandboxes that `sbx` itself creates, which wire the account's secrets in, but it is stored under the service type
 `custom:docker-sbx:<name>`: the sandbox create API refuses it for the kit's `mistral-regional`
 credential, so a sandbox created any other way, such as from the Kettu plugin, reaches only the
 global endpoint. For an existing custom `mistral-regional`, run
