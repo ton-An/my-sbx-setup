@@ -186,7 +186,7 @@ test('create configures Tailscale and Kettu before cloning with an argument vect
       const lookup = credentialLookups(request)
       if (lookup) return lookup
       if (request.url === 'https://public-api.docker.com/v0/sandboxes' && request.method === 'POST') {
-        assert.deepEqual(request.body.kits, [{ ref: settings.kitRefs }])
+        assert.deepEqual(request.body.kits, [{ ref: settings.kitRefs, args: { name: 'folio' } }])
         return { status: 201, headers: { location: '/v0/sandboxes/sbx_1' }, body: { id: 'sbx_1' } }
       }
       if (request.url === 'https://public-api.docker.com/v0/sandboxes/sbx_1') {
@@ -290,6 +290,7 @@ test('create configures Tailscale and Kettu before cloning with an argument vect
   assert.equal(pairing.blocks.some((block) => block.type === 'code' && block.code === pairingLink), true)
   const qr = pairing.blocks.find((block) => block.type === 'code' && block.title === 'Scan this code with Kettu')
   assert.ok(qr, 'the pairing view shows the QR code kettu pair prints')
+  assert.equal(qr.code.includes('\x1b'), false, 'the terminal colours are stripped')
   assert.match(qr.code, /^█████/)
   assert.equal(qr.code.includes('\x1b'), false, 'the terminal colours are stripped')
   assert.equal(qr.code.split('\n').length, 6)

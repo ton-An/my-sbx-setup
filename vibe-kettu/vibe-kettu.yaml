@@ -4,12 +4,19 @@ schemaVersion: "3"
 kind: set
 displayName: Mistral Vibe with Kettu host and Tailscale
 description: Vibe, its Mistral configuration, a loopback Kettu host, and private Tailscale pairing
-version: "0.1.2"
+version: "0.1.3"
+
+args:
+    name:
+        default: ""
+        description: Computer name Kettu lists for this sandbox
 
 kits:
     - ref: ghcr.io/ton-an/my-sbx-setup/vibe:latest
     - ref: ghcr.io/ton-an/my-sbx-setup/vibe-config:latest
     - ref: ghcr.io/ton-an/my-sbx-setup/kettu-host:latest
+      args:
+          name: ${{ kit.args.name }}
     - ref: docker.io/antonswebfabrik/tailscale:3.1.4
       args:
           port: "4567"

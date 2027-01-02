@@ -165,6 +165,10 @@ git push cloud main        # later: git pull cloud main
   the base `mistral` service and the regional `mistral-regional` service, whose cloud custom secret lists both hosts.
 - Two kits must not write the same file. The Vibe config belongs only in `vibe-config`.
 - Lifecycle hooks only see environment variables that are listed under `env:`.
+- Kettu lists a sandbox under its host's `remote.name`, kept in
+  `~/.local/share/kettu/settings.json` and read only when the daemon starts; there is no CLI and no file
+  watcher for it. `kettu-host` takes a `name` arg and writes it before `exec kettu run`, and the plugin
+  passes the sandbox name, so a plugin-created sandbox appears as `station`, not `sbx-001mbb…`.
 - Cloud credential binding happens in the *client*, not on the server: a create that sends no
   `bindings.credentials` gets no secret, and an optional credential is skipped without a word, so
   `MISTRAL_API_KEY` is simply absent and Vibe asks to sign in. Send

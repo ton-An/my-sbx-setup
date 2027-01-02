@@ -26,6 +26,8 @@ const KETTU_PAIRING_URL_PATTERN = /https:\/\/kettu\.sh\/pair#[A-Za-z0-9_-]+/
 const KETTU_BIN = '/home/agent/.local/bin/kettu'
 const KETTU_ENV = { HOME: '/home/agent', KETTU_DIRECT_PORT: '4567', KETTU_DIRECT_LISTEN: '127.0.0.1' }
 const DEFAULT_KITS = 'docker.io/antonswebfabrik/vibe-kettu:latest'
+/** Kits that take the sandbox name as their `name` arg, so Kettu lists it instead of the sandbox hostname. */
+const NAME_ARG_KIT_PREFIX = 'docker.io/antonswebfabrik/vibe-kettu'
 const LEGACY_KIT_DEFAULTS = [
   'docker.io/sbx/shell:1.0.0 docker.io/antonswebfabrik/tailscale:3.1.4',
   'docker.io/sbx/vibe:2.25.5 docker.io/antonswebfabrik/tailscale:3.1.4',
@@ -666,7 +668,10 @@ async function createSandbox(input) {
       headers: { 'idempotency-key': `kettu-${await randomKey()}` },
       body: JSON.stringify({
         display_name: input.name,
-        kits: input.kitRefs.map((ref) => ({ ref })),
+        kits: input.kitRefs.map((ref) => ({
+          ref,
+          ...(ref.startsWith(NAME_ARG_KIT_PREFIX) && input.name ? { args: { name: input.name } } : {}),
+        })),
         timeout_seconds: Math.round(input.ttlMinutes * 60),
         on_timeout: 'stop',
         ...(credentials.length > 0 ? { bindings: { credentials } } : {}),

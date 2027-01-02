@@ -23,6 +23,7 @@ The plugin itself runs inside your existing Kettu app. The default `vibe-kettu` 
 4. Copy the one-time link into Kettu under Settings › Hosts › Add computer. The link expires after five minutes and is kept only in plugin memory for display.
 5. Open the sandbox under Kettu Hosts and start a Vibe session.
 
+Kettu lists the sandbox under the sandbox name: the plugin passes it as the set's `name` arg, and the kit writes it into the host's `remote.name` before the daemon starts.
 The pairing step shows the QR code `kettu pair` prints, so a phone pairs by scanning it; the link stays below it for desktop.
 Kettu listens on `127.0.0.1:4567` inside the sandbox. Tailscale Serve publishes only that port to your private tailnet. There is no public listener, public ingress, relay or funnel.
 
