@@ -4,7 +4,7 @@ schemaVersion: "3"
 kind: mixin
 displayName: kettu-host
 description: Kettu headless host on loopback, paired through Tailscale
-version: "0.1.3"
+version: "0.1.4"
 
 args:
   version:
@@ -12,11 +12,6 @@ args:
     pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
     description: Kettu daemon release to install
     env: KETTU_VERSION
-
-  name:
-    default: ""
-    description: Computer name Kettu lists for this sandbox
-    env: KETTU_HOST_NAME
 
 capabilities:
     - type: com.docker.sandbox/network-policy@1
