@@ -13,7 +13,7 @@
 /** @typedef {{ value: string, expiresAt: number, username: string }} TokenCache */
 /** @typedef {{ kind: string, phase: 'waiting' | 'error', message: string, at: number }} OperationState */
 /** @typedef {{ state: 'checking' | 'connected' | 'needs-login' | 'unavailable' | 'error', at: number, dnsName?: string, loginUrl?: string, message?: string }} TailscaleState */
-/** @typedef {{ state: 'starting' | 'ready' | 'pairing' | 'paired' | 'unavailable' | 'error', at: number, address?: string, link?: string, message?: string }} KettuState */
+/** @typedef {{ state: 'starting' | 'ready' | 'pairing' | 'paired' | 'unavailable' | 'error', at: number, address?: string, link?: string, qr?: string, message?: string }} KettuState */
 /** @typedef {{ exitCode: number, stdout: string, stderr: string }} ExecResult */
 /** @typedef {Error & { status: number, code: string, reason: string, state: string, requestId: string }} DockerApiError */
 
@@ -102,6 +102,7 @@ const TEXT = {
     kettuUnavailableText: 'Use the vibe-kettu kit to run a Kettu host in this sandbox.',
     kettuAddress: 'Kettu address',
     kettuPair: 'Pair with Kettu',
+    kettuQr: 'Scan this code with Kettu',
     kettuPairConfirm: 'Auto-approve one Kettu device with its default name? Only continue with your own device. The pairing link is a one-time credential.',
     kettuPairing: 'Waiting for a Kettu device…',
     kettuPairingHint: 'Paste this one-time link in Kettu under Settings › Hosts › Add computer. Keep it private.',
@@ -189,6 +190,7 @@ const TEXT = {
     kettuUnavailableText: '请使用 vibe-kettu kit，在沙箱中运行 Kettu 主机。',
     kettuAddress: 'Kettu 地址',
     kettuPair: '与 Kettu 配对',
+    kettuQr: '用 Kettu 扫描此码',
     kettuPairConfirm: '要以默认名称自动审批一台 Kettu 设备吗？请仅对你自己的设备继续。配对链接是一次性凭据。',
     kettuPairing: '正在等待 Kettu 设备…',
     kettuPairingHint: '请将此一次性链接粘贴到 Kettu 的“设置 › 主机 › 添加计算机”。请妥善保管。',
@@ -307,6 +309,35 @@ function extractLoginUrl(output) {
 /** @param {string} output */
 function extractKettuPairingLink(output) {
   return KETTU_PAIRING_URL_PATTERN.exec(output)?.[0] ?? null
+}
+
+/** @param {string} text */
+function stripAnsi(text) {
+  return text.replace(/\x1b\[[0-9;]*m/g, '')
+}
+
+/**
+ * The QR code `kettu pair` prints, as the half-block rows a terminal shows it with. Kettu omits it
+ * for `--link`, which is why the plugin asks for the default form and reads the link out of the rest.
+ * @param {string} output
+ * @returns {string | null}
+ */
+function extractKettuQr(output) {
+  const lines = stripAnsi(output).split('\n')
+  let start = -1
+  let end = -1
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]
+    const isQr = line.length >= 20 && /[\u2580\u2584\u2588]/.test(line)
+    if (isQr) {
+      if (start < 0) start = index
+      end = index
+    } else if (start >= 0 && index - end > 2) {
+      break
+    }
+  }
+  if (start < 0 || end - start < 4) return null
+  return lines.slice(start, end + 1).join('\n')
 }
 
 /** @param {unknown} raw @returns {SandboxCredential[]} */
@@ -914,7 +945,7 @@ async function pairKettu(id) {
   const current = kettuStates.get(id)
   if (current?.state !== 'ready' && current?.state !== 'paired') await configureKettuHost(id, dnsName)
   const address = kettuStates.get(id)?.address ?? `${dnsName}:4567`
-  const processId = await startProcess(id, [KETTU_BIN, 'pair', '--link', '--yes'], { user: 'agent', env: KETTU_ENV })
+  const processId = await startProcess(id, [KETTU_BIN, 'pair', '--yes'], { user: 'agent', env: KETTU_ENV })
   kettuPairingProcesses.set(id, processId)
   let cursor = ''
   let output = ''
@@ -930,7 +961,8 @@ async function pairKettu(id) {
       const found = extractKettuPairingLink(output)
       if (found && !link) {
         link = found
-        setKettu(id, 'pairing', { address, link })
+        const qr = extractKettuQr(output)
+        setKettu(id, 'pairing', { address, link, ...(qr ? { qr } : {}) })
       }
       if (data.exited) {
         kettuPairingProcesses.delete(id)
@@ -1143,6 +1175,7 @@ async function detailView(id, locale) {
   } else if (kettuHost.state === 'pairing' && kettuHost.link) {
     blocks.push(
       { type: 'notice', tone: 'warning', title: t('kettuPairing'), text: t('kettuPairingHint') },
+      ...(kettuHost.qr ? [{ type: 'code', title: t('kettuQr'), code: kettuHost.qr }] : []),
       { type: 'code', title: t('kettuPair'), code: kettuHost.link },
     )
   } else if (kettuHost.state === 'paired') blocks.push({ type: 'notice', tone: 'success', title: t('kettuPaired'), text: t('kettuPairedText') })

@@ -211,7 +211,18 @@ test('create configures Tailscale and Kettu before cloning with an argument vect
         pairReads.set(output[1], read)
         const text = status
           ? JSON.stringify({ BackendState: 'Running', Self: { DNSName: 'folio.tailnet.ts.net.' } })
-          : pairing && read === 1 ? `Paste this pairing link:\n${pairingLink}\n` : ''
+          : pairing && read === 1
+            ? [
+                '\x1b[30;107m█████████████████████████████████\x1b[0m',
+                '\x1b[30;107m██ ▄▄▄▄▄ ██▀▄██▀▄██▀▄ ▀█ ▄▄▄▄▄ ██\x1b[0m',
+                '\x1b[30;107m██ █   █ █▄▀█▄▀▀█▄▀█▀ ▄█ █   █ ██\x1b[0m',
+                '\x1b[30;107m██ █▄▄▄█ ██▄▀▀ ▄▀▀ █▄ ▄█ █▄▄▄█ ██\x1b[0m',
+                '\x1b[30;107m██▄▄▄▄▄▄▄█ █▄▀▄█▄▀▄▀▄█▄█▄▄▄▄▄▄▄██\x1b[0m',
+                '\x1b[30;107m▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀\x1b[0m',
+                '',
+                `Scan it with Kettu on your phone. Or paste this link:\n\n  ${pairingLink}\n`,
+              ].join('\n')
+            : ''
         return {
           status: 200,
           body: {
@@ -277,6 +288,11 @@ test('create configures Tailscale and Kettu before cloning with an argument vect
   for (let turn = 0; turn < 15; turn += 1) await plugin.advance(0)
   const pairing = await plugin.hook('view.data', { view: 'sandbox', params: { id: 'sbx_1' }, locale: 'en' })
   assert.equal(pairing.blocks.some((block) => block.type === 'code' && block.code === pairingLink), true)
+  const qr = pairing.blocks.find((block) => block.type === 'code' && block.title === 'Scan this code with Kettu')
+  assert.ok(qr, 'the pairing view shows the QR code kettu pair prints')
+  assert.match(qr.code, /^█████/)
+  assert.equal(qr.code.includes('\x1b'), false, 'the terminal colours are stripped')
+  assert.equal(qr.code.split('\n').length, 6)
 
   await plugin.advance(500)
   for (let turn = 0; turn < 15; turn += 1) await plugin.advance(0)
