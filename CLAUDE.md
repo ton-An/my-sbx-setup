@@ -159,10 +159,13 @@ git push cloud main        # later: git pull cloud main
   The cloud can't build kits: a git or local kit with a recipe fails with "was built locally".
   Its `version` arg is a build arg: passing it at launch can't change a published image.
 - Vibe's `config.d/*.toml` ranks below `~/.vibe/config.toml`, and Vibe writes its own `config.toml` (global
-  `api.mistral.ai`) on first start, so a `config.d` file can't set the EU endpoint. `vibe-config` writes
-  `~/.vibe/config.toml` itself. Its network and credential rules also cover `api.us.mistral.ai`; change
-  `api_base` manually to use that endpoint. Mistral accepts the same key across regions; register it for both
-  the base `mistral` service and the regional `mistral-regional` service, whose cloud custom secret lists both hosts.
+  `api.mistral.ai`) on first start, so a `config.d` file can't set the endpoint. `vibe-config` writes
+  `~/.vibe/config.toml` itself, and it pins the global `api.mistral.ai` because that is the only host a cloud
+  sandbox's proxy-managed `mistral` token answers at: the same config with `api.eu.mistral.ai` answers 401 and
+  Vibe reports an invalid key. Its network and credential rules also cover `api.eu.mistral.ai` and
+  `api.us.mistral.ai`; change `api_base` manually to use one of them. Mistral accepts the same key across
+  regions; register it for both the base `mistral` service and the regional `mistral-regional` service, whose
+  cloud custom secret lists both hosts.
 - Two kits must not write the same file. The Vibe config belongs only in `vibe-config`.
 - Lifecycle hooks only see environment variables that are listed under `env:`.
 - `kettu pair` draws its QR as a negative with a solid border, which scans in a dark terminal and not on a

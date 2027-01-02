@@ -2,13 +2,14 @@
 schemaVersion: "3"
 kind: mixin
 displayName: vibe-config
-description: Vibe config and Mistral EU access
+description: Vibe config and Mistral access
 
 capabilities:
     - type: com.docker.sandbox/network-policy@1
       config:
           runtime:
               allow:
+                  - api.mistral.ai:443
                   - api.eu.mistral.ai:443
                   - api.us.mistral.ai:443
 
@@ -41,7 +42,7 @@ capabilities:
 
                     [[providers]]
                     name = "mistral"
-                    api_base = "https://api.eu.mistral.ai/v1"
+                    api_base = "https://api.mistral.ai/v1"
                     api_key_env_var = "MISTRAL_API_KEY"
                     browser_auth_base_url = "https://console.mistral.ai"
                     browser_auth_api_base_url = "https://console.mistral.ai/api"
