@@ -26,6 +26,13 @@ const KETTU_PAIRING_URL_PATTERN = /https:\/\/kettu\.sh\/pair#[A-Za-z0-9_-]+/
 const KETTU_BIN = '/home/agent/.local/bin/kettu'
 const KETTU_ENV = { HOME: '/home/agent', KETTU_DIRECT_PORT: '4567', KETTU_DIRECT_LISTEN: '127.0.0.1' }
 const DEFAULT_KITS = 'docker.io/antonswebfabrik/vibe-kettu:latest'
+const MISTRAL_REGIONAL_SERVICE = 'mistral-regional'
+const MISTRAL_REGIONAL_INJECTION = {
+  env_var: 'MISTRAL_API_KEY',
+  header: 'Authorization',
+  format: 'Bearer %s',
+  hosts: ['api.eu.mistral.ai', 'api.us.mistral.ai'],
+}
 const LEGACY_KIT_DEFAULTS = [
   'docker.io/sbx/shell:1.0.0 docker.io/antonswebfabrik/tailscale:3.1.4',
   'docker.io/sbx/vibe:2.25.5 docker.io/antonswebfabrik/tailscale:3.1.4',
@@ -551,6 +558,30 @@ async function listSecrets() {
 }
 
 /**
+ * A kit-declared service takes a custom secret whose stored display name is exactly the service
+ * name. `sbx --cloud secret set-custom` stores `docker-sbx:<name>`, which the create refuses, and
+ * `sbx --cloud secret set` knows only the built-in services, so store the one shape that binds.
+ */
+async function ensureRegionalSecret() {
+  const value = (await kettu.call('settings.secret', 'mistralRegionalKey'))?.trim()
+  if (!value) return
+  const stored = await listSecrets()
+  if (stored.some((secret) => secret.displayName === MISTRAL_REGIONAL_SERVICE && secret.type === 'custom')) return
+  try {
+    await dockerFetch('/v0/secrets', {
+      method: 'POST',
+      body: JSON.stringify({
+        display_name: MISTRAL_REGIONAL_SERVICE,
+        custom: { injection: MISTRAL_REGIONAL_INJECTION, value },
+      }),
+    })
+  } catch (error) {
+    const failure = /** @type {DockerApiError} */ (error)
+    if (failure?.status !== 409) throw error
+  }
+}
+
+/**
  * The bindings a create must name: the runtime answers only the credentials the request binds,
  * so an optional credential left unnamed leaves its agent without a key.
  * @param {DeclaredCredential[]} declared
@@ -561,11 +592,16 @@ function credentialBindings(declared, secrets) {
   /** @type {{ service: string, secret_id: string }[]} */
   const bindings = []
   for (const credential of declared) {
-    const candidates = secrets.filter((secret) => secret.id !== '' && secret.sandboxId === ''
-      && (secret.serviceType === credential.serviceType
-        || (secret.type === 'custom' && secret.displayName === credential.service))
-      && (credential.accepted.length === 0 || credential.accepted.includes(secret.type)))
-    const preferred = candidates.find((secret) => secret.displayName === `docker-sbx:${credential.serviceType}`)
+    const candidates = secrets.filter((secret) => {
+      if (secret.id === '' || secret.sandboxId !== '') return false
+      const namedForService = secret.type === 'custom' && secret.displayName === credential.service
+      if (namedForService) return true
+      if (secret.serviceType !== credential.serviceType) return false
+      return credential.accepted.length === 0 || credential.accepted.includes(secret.type)
+    })
+    const preferred = candidates.find((secret) => secret.serviceType === credential.serviceType
+      && secret.displayName === `docker-sbx:${credential.serviceType}`)
+      ?? candidates.find((secret) => secret.serviceType === credential.serviceType)
     const chosen = preferred ?? (candidates.length === 1 ? candidates[0] : null)
     if (chosen) bindings.push({ service: credential.service, secret_id: chosen.id })
   }
@@ -622,6 +658,7 @@ async function waitOperation(response) {
  * @param {{ name: string, kitRefs: string[], ttlMinutes: number }} input
  */
 async function createSandbox(input) {
+  await ensureRegionalSecret()
   const credentials = await bindAccountSecrets(input.kitRefs)
   let response
   try {

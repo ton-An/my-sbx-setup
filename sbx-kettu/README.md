@@ -43,8 +43,13 @@ The publication workflow publishes `kettu-host` and the merged `vibe-kettu` set.
 
 1. In Kettu, open Marketplace › Installed › Plugins › Add plugin and choose this `sbx-kettu` folder. For a published plugin, use Marketplace › Publish with this GitHub repository and the `sbx-kettu` folder.
 2. Open the plugin settings. Enter your Docker username and a personal access token with Cloud Sandboxes access (`sandbox:use`). Add Repo Read-only too if you use private kits.
-3. Optionally enter a dedicated Tailscale auth key. For automatic join, make it reusable, ephemeral and pre-approved, and restrict it to a tag such as `tag:ai-sandbox`. Leave it empty to get a pairing link instead.
-4. Adjust the default kit refs and TTL if needed. A Tailscale kit must install `tailscale` and `tailscaled`, with tailscaled listening on `/var/run/tailscale/tailscaled.sock`. The default Tailscale mixin does this in userspace mode.
+3. Optionally enter a regional Mistral key. Docker Cloud binds a kit-declared service only to a
+   secret whose stored name is exactly the service name, and neither `sbx --cloud secret set` (built-in
+   services only) nor `sbx --cloud secret set-custom` (stores `docker-sbx:<name>`) can produce one. The
+   plugin stores it once as `mistral-regional` and binds it on every create, so `api.eu.mistral.ai` and
+   `api.us.mistral.ai` work in plugin-created sandboxes. Leave it empty to stay on `api.mistral.ai`.
+4. Optionally enter a dedicated Tailscale auth key. For automatic join, make it reusable, ephemeral and pre-approved, and restrict it to a tag such as `tag:ai-sandbox`. Leave it empty to get a pairing link instead.
+5. Adjust the default kit refs and TTL if needed. A Tailscale kit must install `tailscale` and `tailscaled`, with tailscaled listening on `/var/run/tailscale/tailscaled.sock`. The default Tailscale mixin does this in userspace mode.
 
 ## Use
 
