@@ -4,7 +4,7 @@ schemaVersion: "3"
 kind: mixin
 displayName: kettu-host
 description: Kettu headless host on loopback, paired through Tailscale
-version: "0.1.6"
+version: "0.1.7"
 
 args:
   version:
@@ -27,12 +27,20 @@ capabilities:
           runtime:
               allow:
                   - "kettu.sh"
-                  - "api.kettu.sh"
-                  - "app.kettu.sh"
-                  # The account service: `kettu login` gets the token the push gateway takes.
-                  - "www.kettu.sh"
-                  # The push gateway: the host posts there, and it reaches APNs.
-                  - "push.kettu.sh"
+                  # Every service of Kettu's own domain: the account and its token (www), the push
+                  # gateway (push), the relay (relay), the hosted web client (app), downloads and
+                  # the connector catalogue. The glob also covers a host Kettu adds later, which
+                  # a list of names would not: the push gateway was missing from one.
+                  - "*.kettu.sh"
+                  # Browser Web Push: the host posts to the browser's own push service, and none
+                  # other, for Kettu's web client.
+                  - "fcm.googleapis.com"
+                  - "android.googleapis.com"
+                  - "push.services.mozilla.com"
+                  - "*.push.services.mozilla.com"
+                  - "web.push.apple.com"
+                  - "notify.windows.com"
+                  - "*.notify.windows.com"
                   - "registry.npmjs.org"
 
     - type: com.docker.sandbox/lifecycle@1

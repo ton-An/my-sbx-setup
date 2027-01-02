@@ -175,11 +175,15 @@ git push cloud main        # later: git pull cloud main
   matrix as a one-bit grayscale PNG in an `image` block: a `data:` src of about 36 KB, under the 256 KB a
   page allows, and square, unlike the rows. The encoder is inline (stored-block deflate, CRC32, Adler32);
   `encoding.base64Encode` does the encoding, so the plugin needs no dependency and no `btoa`.
-- Notifications reach the phone through `https://push.kettu.sh/v1/push`: the host signs the body with its key
-  and seals the device's APNs token in it, so the gateway, not the sandbox, talks to Apple. Two things are
-  needed and neither was there: the host may reach that gateway (and `www.kettu.sh` for the `kettu login` token
-  that every push request carries — without the token `remote-host` returns before sending), so `kettu-host`
-  now allows both at runtime. A local sandbox has no egress policy, which is why the same kit pushed there.
+- Notifications take two paths, and each needs its own egress. A device's APNs token goes to
+  `https://push.kettu.sh/v1/push`, signed with the host's key and sealed in the body, so the gateway and not
+  the sandbox talks to Apple; a browser's Web Push subscription is posted to directly, and the host accepts
+  only `fcm.googleapis.com`, `android.googleapis.com`, `push.services.mozilla.com`, `web.push.apple.com` and
+  `notify.windows.com` (each with its subdomains). Both need the account token from `kettu login`, and
+  `remote-host` returns before sending while `options.token()` is null. `kettu-host` therefore allows
+  `*.kettu.sh` — the account, push, relay, hosted web client, downloads and connectors all live there, and a
+  name-by-name list missed `push.kettu.sh` — plus those five push services. A local sandbox has no egress
+  policy, which is why the same kit pushed there.
 - `kettu direct add` refuses an address it already lists ("This address is already in the list"), and the plugin
   used to treat that as a setup failure, so a re-run after a page reload showed "Retry setup" only. It reads
   `remote.direct.addresses` from `~/.local/share/kettu/settings.json` and adds only what is missing.
