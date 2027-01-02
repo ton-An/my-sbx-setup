@@ -1,12 +1,13 @@
 # SBX Kettu plugin
 
-Control Docker Cloud Sandboxes from Kettu over the HTTPS API. Create, start, stop and delete sandboxes, join Tailscale, prepare a real headless Kettu host inside the sandbox, and optionally clone a Git repository.
+Control Docker Cloud Sandboxes from Kettu over the HTTPS API. Create, start, stop and delete sandboxes, join Tailscale, prepare a real headless Kettu host inside the sandbox, and optionally clone a Git repository. An opt-in wake schedule (cadence and daily times) can start stopped sandboxes while Kettu runs on this computer, without anyone opening the plugin's page.
 
 ## What you get
 
 - A Sandboxes page in Kettu's sidebar with every cloud sandbox and its state.
 - A New sandbox form for the name, kit refs, TTL and an optional Git repository URL.
 - Start, stop, delete, refresh and detail actions on every sandbox.
+- An opt-in wake schedule (cadence and daily times) that starts named stopped sandboxes — only while Kettu runs on this computer, with no OS cron and no agent needed — and renews their TTL for a fresh runtime window per wake. Add a sandbox's name when you create a bot on it, and set daily wake times ~5 min before the bot's run times.
 - Automatic Tailscale and Kettu host setup after create and start, plus a Retry setup action.
 - The sandbox's Tailscale DNS name once connected.
 - A one-time Tailscale pairing link when no pre-authorized auth key is configured.
@@ -32,8 +33,9 @@ Kettu listens on `127.0.0.1:4567` inside the sandbox. Tailscale Serve publishes 
 
 - One JavaScript plugin in Kettu's QuickJS WebAssembly sandbox.
 - No native helper, worker, host shell, local `sbx` CLI, SSH, filesystem, relay or inbound listener on the Kettu host.
-- No `process.run` permission and no agent tools permission.
+- No `process.run` permission and no host shell.
 - Exactly two network permissions: `network:hub.docker.com` and `network:public-api.docker.com`.
+- Beyond the two network permissions: `background` for the opt-in wake schedule. The schedule needs no agent, no OS cron and no host shell — the plugin script wakes itself while Kettu runs.
 - The Docker PAT goes only to `hub.docker.com` for a short-lived bearer token. That bearer token goes only to `public-api.docker.com` and is cached in memory only.
 - The PAT, bearer token, Tailscale auth key and pairing links are never written to plugin storage.
 - Tailscale, Kettu and Git commands run inside the remote sandbox through Docker's process API. No command runs on the Kettu host.
@@ -48,12 +50,21 @@ The publication workflow publishes `kettu-host` and the merged `vibe-kettu` set.
 2. Open the plugin settings. Enter your Docker username and a personal access token with Cloud Sandboxes access (`sandbox:use`). Add Repo Read-only too if you use private kits.
 3. Optionally enter a dedicated Tailscale auth key. For automatic join, make it reusable, ephemeral and pre-approved, and restrict it to a tag such as `tag:ai-sandbox`. Leave it empty to get a pairing link instead.
 4. Adjust the default kit refs and TTL if needed. A Tailscale kit must install `tailscale` and `tailscaled`, with tailscaled listening on `/var/run/tailscale/tailscaled.sock`. The default Tailscale mixin does this in userspace mode.
+5. Optionally open the Wake schedule settings: name the sandboxes to wake (add a sandbox's name when you create a bot on it), and set the cadence and/or the daily wake times (~5 min before the bot's run times).
 
 ## Use
 
 Open SBX in the sidebar. Choose New sandbox, enter a name and choose Create. Creation and integration setup continue in the background; the page refreshes while it is open. Use the row menu or detail page to start, stop, delete or retry setup.
 
 Without an auth key, the Tailscale section shows a one-time `https://login.tailscale.com/a/...` link. Open it, approve the device, then choose Retry setup to prepare the Kettu host. The plugin stops the remote `tailscale up` process after reading the link. With an auth key, no browser step appears and the connected Tailscale DNS name is shown instead.
+
+### Wake schedule
+
+The plugin can start stopped sandboxes without anyone opening its page, but only where you opt in — nothing starts on its own by default, and every start goes through the Docker Cloud HTTPS API (`POST /v0/sandboxes/{id}/start`, plus `POST /v0/sandboxes/{id}/renew-timeout` for a fresh window); the plugin never uses the `sbx` CLI and never creates OS cron jobs:
+
+- **Wake schedule.** Set *Sandboxes to wake on a cadence* (comma-separated names) and the cadence, and/or *Wake at times* (daily `HH:MM`, this computer's local time — set each ~5 min before a bot's run time). While Kettu runs on this computer, the plugin's own schedule fires — no OS cron, no agent or harness needed, the script wakes itself — starts the named sandboxes that are stopped, and renews their TTL so each wake gets a fresh runtime window. Cadence + TTL set the windows: e.g. every 720 min with a 360 min TTL runs 6 h per 12 h. Add a sandbox's name here when you create a bot on it: the plugin cannot reliably see bot creation on a remote host (a stopped host's bots are invisible to it), so the setting is the trigger, and the daily times are configured here because the plugin cannot read a stopped sandbox's bot schedule — keep the bot's routine times and these wake times in sync yourself. A bot inside the sandbox then gets runtime during each window and processes the work that queued while it was stopped.
+
+The schedule fires only while Kettu runs on the computer where the plugin is installed. A bot that lives inside a stopped sandbox cannot start it — nothing inside a stopped sandbox runs — so the wake schedule is how an inside bot gets runtime while your Mac is on. Docker Cloud's own always-online automation (schedules and webhook triggers, both also available over the `/v0` API) starts fresh sandboxes from a kit; it cannot resume an existing sandbox, and its auto-resume setting cannot be changed through `/v0`.
 
 ### Optional Git repository
 
@@ -74,7 +85,8 @@ HTTPS URLs with embedded userinfo, SSH passwords, query strings, fragments, loca
 - The Tailscale auth key is passed in `tailscale up` argv inside the remote sandbox. Use a dedicated key that you can revoke and rotate. Error output is redacted before it is shown.
 - Tailscale and Kettu pairing links are one-time credentials. The plugin redacts them from errors and keeps them only in memory for display. Kettu itself stores the resulting paired-device identity inside the sandbox.
 - Delete permanently removes the cloud sandbox and unpulled work. Stop pauses it and keeps its files.
-- Docker Cloud compute is billed separately and needs the appropriate Docker subscription.
+- The wake schedule reaches only the same two Docker hosts as everything else; no new network permission was added for it. It is off until you name sandboxes, and the plugin log records every start it requests.
+- Docker Cloud compute is billed separately and needs the appropriate Docker subscription. Pay-as-you-go compute charges continue while a sandbox runs, even idle; a stopped sandbox pauses its TTL and resumes it on start.
 
 ## Develop and verify
 

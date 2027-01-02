@@ -16,7 +16,7 @@ Docker Sandboxes (`sbx`) setup for Mistral Vibe, locally and in Docker's cloud.
 | `vibe-cloud/` | Vibe, the shared kits and the Orca server + Tailscale, merged into one kit for the cloud |
 | `kettu-host/` | Headless Kettu daemon on loopback for the lightweight Kettu sandbox set |
 | `vibe-kettu/` | Vibe, Vibe config, Kettu host and private Tailscale access, merged without Orca or VS Code Tunnel |
-| `sbx-kettu/` | Least-privilege Kettu plugin for cloud lifecycle, Tailscale, Kettu pairing and optional Git cloning over HTTPS APIs; no host helper process |
+| `sbx-kettu/` | Least-privilege Kettu plugin for cloud lifecycle, Tailscale, Kettu pairing and optional Git cloning over HTTPS APIs; an opt-in wake schedule (cadence and daily times); no host helper process |
 | `.github/workflows/publish-kits.yml` | Publishes component kits to ghcr.io and merged sets, including `vibe-cloud` and `vibe-kettu`, to Docker Hub. Repo variable `DOCKERHUB_USERNAME`, secret `DOCKERHUB_TOKEN` |
 
 Clone this repo to `~/sbx`:

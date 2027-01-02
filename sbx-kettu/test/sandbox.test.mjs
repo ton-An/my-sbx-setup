@@ -40,7 +40,11 @@ test('the plugin loads in the Kettu sandbox and renders native views', async () 
     fetch: fakeDocker,
   })
 
-  assert.deepEqual(plugin.entry.permissions, ['network:hub.docker.com', 'network:public-api.docker.com'])
+  assert.deepEqual(plugin.entry.permissions, [
+    'network:hub.docker.com',
+    'network:public-api.docker.com',
+    'background',
+  ])
   assert.equal(plugin.entry.settings.find((setting) => setting.key === 'kitRefs').default, settings.kitRefs)
 
   const create = await plugin.hook('view.data', { view: 'create', params: {}, locale: 'en' })

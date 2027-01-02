@@ -15,6 +15,8 @@ const {
   validName,
   parseKitRefs,
   kitRefsOrDefault,
+  nextOccurrence,
+  parseWakeTimes,
   apiFailure,
   operationUrlFrom,
   extractLoginUrl,
@@ -61,6 +63,24 @@ test('kitRefsOrDefault upgrades legacy defaults and preserves custom kits', () =
   assert.equal(kitRefsOrDefault(vibe), current)
   assert.equal(kitRefsOrDefault(shell), current)
   assert.equal(kitRefsOrDefault('example/custom:latest'), 'example/custom:latest')
+})
+
+test('nextOccurrence gives the next local daily occurrence of HH:MM', () => {
+  const morning = new Date(2026, 0, 15, 8, 0).getTime()
+  assert.equal(nextOccurrence('09:00', morning), new Date(2026, 0, 15, 9, 0).getTime())
+  assert.equal(nextOccurrence('9:05', morning), new Date(2026, 0, 15, 9, 5).getTime())
+  const late = new Date(2026, 0, 15, 10, 0).getTime()
+  assert.equal(nextOccurrence('09:00', late), new Date(2026, 0, 16, 9, 0).getTime())
+  assert.equal(nextOccurrence('09:00', new Date(2026, 0, 15, 9, 0).getTime()), new Date(2026, 0, 16, 9, 0).getTime())
+  assert.equal(nextOccurrence('25:00', morning), null)
+  assert.equal(nextOccurrence('09:60', morning), null)
+  assert.equal(nextOccurrence('junk', morning), null)
+})
+
+test('parseWakeTimes keeps valid daily times, normalized and deduplicated', () => {
+  assert.deepEqual(parseWakeTimes('09:00, 17:30\n9:05 junk 25:00 09:00'), ['09:00', '17:30', '09:05'])
+  assert.deepEqual(parseWakeTimes(''), [])
+  assert.deepEqual(parseWakeTimes(null), [])
 })
 
 test('operationUrlFrom polls the Location URL without reconstructing it', () => {

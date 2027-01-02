@@ -208,6 +208,7 @@ export function loadPlugin(name, options = {}) {
   const logs = []
   const statuses = []
   const quotaInvalidations = []
+  const schedules = new Map()
   let lastQuotaInvalidateAt = -Infinity
   const clock = { now: options.now ?? Date.UTC(2026, 10, 24, 12, 0, 0), timers: [], next: 1 }
 
@@ -481,6 +482,26 @@ export function loadPlugin(name, options = {}) {
       quotaInvalidations.push(clock.now)
       return { accepted: true }
     },
+    'background.schedule': (name, when) => {
+      need('background')
+      schedules.set(name, json(when))
+      return json({ name, every: when?.every ?? null, next: clock.now + 60_000 })
+    },
+    'background.cancel': (name) => {
+      need('background')
+      return schedules.delete(name)
+    },
+    'background.list': () => {
+      need('background')
+      return json({
+        lastWoke: null,
+        schedules: [...schedules.entries()].map(([name, when]) => ({
+          name,
+          every: when?.every ?? null,
+          next: clock.now + 60_000,
+        })),
+      })
+    },
   }
 
   // A Kettu from before files went out has no such call.
@@ -538,6 +559,7 @@ export function loadPlugin(name, options = {}) {
     logs,
     statuses,
     quotaInvalidations,
+    schedules,
     storage,
     clock,
     setSetting: (key, value) => void (settings[key] = value),

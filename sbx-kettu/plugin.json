@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sbx-kettu",
-  "version": "0.3.6",
+  "version": "0.4.0",
   "description": "Control Docker Cloud Sandboxes from Kettu, prepare a private Kettu host over Tailscale, and optionally clone a Git repository.",
   "author": {
     "name": "ton-An"
@@ -28,14 +28,18 @@
         "zh-CN": "SBX 沙箱"
       },
       "description": {
-        "en": "Manage Docker Cloud Sandboxes over HTTPS, prepare a Kettu host on the private tailnet, pair one confirmed device, and optionally clone a Git URL. No host process or shell access.",
-        "zh-CN": "通过 HTTPS 管理 Docker 云沙箱，在私有尾网上准备 Kettu 主机、确认后配对一台设备，并可克隆 Git 仓库。不启动主机进程，也不申请 Shell 权限。"
+        "en": "Manage Docker Cloud Sandboxes over HTTPS, prepare a Kettu host on the private tailnet, pair one confirmed device, and optionally clone a Git URL. An opt-in wake schedule (cadence and daily times) can start stopped sandboxes while Kettu runs on this computer. No host process or shell access.",
+        "zh-CN": "通过 HTTPS 管理 Docker 云沙箱，在私有尾网上准备 Kettu 主机、确认后配对一台设备，并可克隆 Git 仓库。可选的唤醒计划（节奏与每日时间）可在本机 Kettu 运行时启动已停止的沙箱。不启动主机进程，也不申请 Shell 权限。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,
       "permissions": [
         "network:hub.docker.com",
-        "network:public-api.docker.com"
+        "network:public-api.docker.com",
+        "background"
+      ],
+      "events": [
+        "background.wake"
       ],
       "settings": [
         {
@@ -123,6 +127,59 @@
             "en": "A dedicated reusable, ephemeral, pre-approved key joins each sandbox without a browser. Leave empty to show a one-time Tailscale pairing link instead. The key is passed only to tailscale up inside the remote sandbox.",
             "zh-CN": "专用可复用、临时、预审批 Key 可让沙箱无需浏览器加入尾网。留空则显示一次性 Tailscale 配对链接。Key 只传递给远程沙箱内的 tailscale up。"
           }
+        },
+        {
+          "type": "section",
+          "title": {
+            "en": "Wake schedule",
+            "zh-CN": "唤醒计划"
+          }
+        },
+        {
+          "key": "autoStartNames",
+          "type": "string",
+          "title": {
+            "en": "Sandboxes to wake on a cadence",
+            "zh-CN": "按节奏唤醒的沙箱"
+          },
+          "description": {
+            "en": "Comma-separated sandbox names the schedule wakes when they are stopped, and renews their TTL for a fresh window per wake. Empty turns the schedule off. Fires only while Kettu runs on this computer — no OS cron and no agent needed. Add a sandbox's name here when you create a bot on it.",
+            "zh-CN": "以逗号分隔的沙箱名称，计划在它们停止时唤醒，并为每次唤醒续期 TTL 以获得新的运行窗口。留空则关闭计划。仅在本机 Kettu 运行时触发——无需系统 cron，也无需智能体。在沙箱上创建 Bot 时，把该沙箱名称填到这里。"
+          },
+          "default": ""
+        },
+        {
+          "key": "autoStartEveryMinutes",
+          "type": "number",
+          "title": {
+            "en": "Wake cadence",
+            "zh-CN": "唤醒节奏"
+          },
+          "description": {
+            "en": "How often the schedule checks the named sandboxes and wakes the stopped ones. Together with the TTL this sets the runtime windows: e.g. every 720 min with a 360 min TTL runs 6 h per 12 h.",
+            "zh-CN": "计划多久检查一次指定的沙箱并唤醒其中已停止的沙箱。与 TTL 一起决定运行窗口：例如每 720 分钟、TTL 360 分钟，即每 12 小时运行 6 小时。"
+          },
+          "default": 1440,
+          "min": 5,
+          "max": 10080,
+          "step": 1,
+          "unit": {
+            "en": "min",
+            "zh-CN": "分钟"
+          }
+        },
+        {
+          "key": "wakeAtTimes",
+          "type": "string",
+          "title": {
+            "en": "Wake at times (daily)",
+            "zh-CN": "每日唤醒时间"
+          },
+          "description": {
+            "en": "Comma-separated daily times (HH:MM, this computer's local time) at which the named sandboxes are woken — set each ~5 min before a bot's run time. Empty turns the times off. Needs names in the cadence setting above; the times are configured here because the plugin cannot read a stopped sandbox's bot schedule.",
+            "zh-CN": "以逗号分隔的每日时间（HH:MM，本机本地时区），到点唤醒上方指定的沙箱——可设为 Bot 运行时间前约 5 分钟。留空则关闭。需要上方节奏设置中填写名称；时间在此配置，因为插件无法读取已停止沙箱中的 Bot 计划。"
+          },
+          "default": ""
         }
       ],
       "views": [

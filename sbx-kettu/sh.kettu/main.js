@@ -1155,6 +1155,48 @@ async function configureIntegrations(id, name) {
   if (tailscale?.state === 'connected' && tailscale.dnsName) await configureKettuHost(id, tailscale.dnsName)
 }
 
+/** @param {string} name @returns {Promise<Sandbox | null>} */
+async function findSandbox(name) {
+  const sandboxes = await listSandboxes()
+  return sandboxes.find((sandbox) => sandbox.displayName === name || sandbox.id === name) ?? null
+}
+
+/**
+ * The Start button's work, shared by the button, the agent tool, the schedule and session events:
+ * start the sandbox, then run the Tailscale and Kettu host setup, tracked as a background operation.
+ * @param {string} id
+ * @param {string} name
+ * @param {(key: string, values?: Record<string, string | number>) => string} [t]
+ */
+function startSandbox(id, name, t = words('en')) {
+  background(id, 'start', t('starting', { name }), async (progress) => {
+    await lifecycle(id, 'start')
+    progress(id, t('settingUp', { name }))
+    await configureIntegrations(id, name)
+  })
+}
+
+/**
+ * Starts a stopped sandbox by display name or id without waiting for it: a tool must answer within
+ * 30 seconds, and the setup continues as a background operation either way.
+ * @param {string} name
+ * @returns {Promise<{ sandbox: Sandbox, started: boolean, pending: boolean }>}
+ */
+async function startSandboxByName(name) {
+  const sandbox = await findSandbox(name)
+  if (!sandbox) throw new Error(`No sandbox named "${name}". Create it on the SBX page first.`)
+  if (sandbox.status === 'running') return { sandbox, started: false, pending: false }
+  if (['creating', 'starting', 'stopping', 'deleting'].includes(sandbox.status)) {
+    return { sandbox, started: false, pending: true }
+  }
+  const operation = operations.get(sandbox.id)
+  if (operation && (operation.kind === 'start' || operation.kind === 'create')) {
+    return { sandbox, started: false, pending: true }
+  }
+  startSandbox(sandbox.id, sandbox.displayName || sandbox.id)
+  return { sandbox, started: true, pending: false }
+}
+
 /** @param {string} id */
 async function pairKettu(id) {
   const dnsName = tailscaleStates.get(id)?.dnsName
@@ -1420,6 +1462,78 @@ async function detailView(id, locale) {
   return { blocks, refreshSeconds: operation || integrating ? 5 : 15 }
 }
 
+/**
+ * Reads the wake-schedule settings: the sandbox names to wake on a cadence and the interval in minutes.
+ * @returns {Promise<{ names: string[], everyMinutes: number }>}
+ */
+async function autoStartConfig() {
+  const names = parseKitRefs(String(await kettu.call('settings.get', 'autoStartNames') ?? '')).filter(validName)
+  const raw = Number(await kettu.call('settings.get', 'autoStartEveryMinutes'))
+  const everyMinutes = Number.isFinite(raw) && raw >= 1 ? Math.round(raw) : 1440
+  return { names, everyMinutes }
+}
+
+/** Schedules or cancels the wake cadence so it matches the settings. Runs only while Kettu runs. */
+async function reconcileAutoStartSchedule() {
+  const { names, everyMinutes } = await autoStartConfig()
+  if (names.length === 0) {
+    await kettu.call('background.cancel', 'auto-start').catch(() => {})
+    return
+  }
+  await kettu.call('background.schedule', 'auto-start', { every: `${everyMinutes}m` })
+}
+
+/**
+ * Gives a sandbox a fresh runtime window: deadline = now + the configured TTL, via the API.
+ * @param {string} id
+ */
+async function renewTimeout(id) {
+  const raw = Number(await kettu.call('settings.get', 'ttlMinutes'))
+  const minutes = Number.isFinite(raw) && raw > 0 ? raw : 360
+  await dockerFetch(`/v0/sandboxes/${encodeURIComponent(id)}/renew-timeout`, {
+    method: 'POST',
+    body: JSON.stringify({ timeout_seconds: Math.round(minutes * 60) }),
+  })
+}
+
+/**
+ * The next local-time occurrence of a daily `HH:MM` after `now`, or null when the time is invalid.
+ * Constructed per calendar day so daylight-saving shifts keep the wall-clock time.
+ * @param {unknown} value
+ * @param {number} now
+ * @returns {number | null}
+ */
+function nextOccurrence(value, now) {
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(value ?? '').trim())
+  if (!match) return null
+  const base = new Date(now)
+  const hours = Number(match[1])
+  const minutes = Number(match[2])
+  let candidate = new Date(base.getFullYear(), base.getMonth(), base.getDate(), hours, minutes, 0, 0)
+  if (candidate.getTime() <= now) {
+    candidate = new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1, hours, minutes, 0, 0)
+  }
+  return candidate.getTime()
+}
+
+/**
+ * Parses the wake-at-times setting: comma- or space-separated daily `HH:MM` times,
+ * normalized to `HH:MM`, deduplicated, invalid entries dropped.
+ * @param {unknown} value
+ * @returns {string[]}
+ */
+function parseWakeTimes(value) {
+  /** @type {string[]} */
+  const times = []
+  for (const entry of String(value ?? '').split(/[,\s]+/)) {
+    const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(entry)
+    if (!match) continue
+    const time = `${match[1].padStart(2, '0')}:${match[2]}`
+    if (!times.includes(time)) times.push(time)
+  }
+  return times
+}
+
 kettu.on('view.data', async ({ view, params, locale }) => {
   try {
     if (view === 'sandboxes') return await listView(locale)
@@ -1464,13 +1578,9 @@ kettu.on('view.action', async ({ view, action, row, params, values = {}, locale 
     if (!id) return { error: t('noAction') }
     const name = id
     if (action === 'start') {
-      background(id, 'start', t('starting', { name }), async (progress) => {
-        await lifecycle(id, 'start')
-        progress(id, t('settingUp', { name }))
-        const sandbox = await getSandbox(id)
-        await configureIntegrations(id, sandbox.displayName || id)
-      })
-      return { notice: t('started', { name }) }
+      const sandbox = await getSandbox(id)
+      startSandbox(id, sandbox.displayName || id, t)
+      return { notice: t('started', { name: sandbox.displayName || id }) }
     }
     if (action === 'stop') {
       background(id, 'stop', t('stopping', { name }), async () => {
@@ -1513,7 +1623,64 @@ kettu.on('action.run', async ({ action }) => {
 
 kettu.on('settings.changed', ({ key }) => {
   if (key === 'dockerUsername' || key === 'dockerPat') tokenCache = null
+  if (key === 'autoStartNames' || key === 'autoStartEveryMinutes' || key === 'wakeAtTimes') {
+    void (async () => {
+      await reconcileAutoStartSchedule()
+      await reconcileWakeTimes()
+    })().catch((error) => console.log(`[sbx-kettu] schedule: ${errorMessage(error)}`))
+  }
   refresh()
+})
+
+/**
+ * Starts the named stopped sandboxes and renews their TTL; shared by the cadence and the daily times.
+ * @param {string} logPrefix
+ */
+async function wakeNamedSandboxes(logPrefix) {
+  const { names } = await autoStartConfig()
+  for (const sandboxName of names) {
+    try {
+      const result = await startSandboxByName(sandboxName)
+      if (result.started) await renewTimeout(result.sandbox.id)
+      console.log(`[sbx-kettu] ${logPrefix}: ${sandboxName}: ${result.started ? 'start requested, timeout renewed' : result.pending ? 'already starting' : 'already running'}`)
+    } catch (error) {
+      console.log(`[sbx-kettu] ${logPrefix}: ${sandboxName}: ${errorMessage(error)}`)
+    }
+  }
+}
+
+/**
+ * Arms one one-shot wake per configured daily time and cancels the ones no longer configured.
+ * With no sandbox names configured, every armed time is cancelled.
+ */
+async function reconcileWakeTimes() {
+  const times = parseWakeTimes(await kettu.call('settings.get', 'wakeAtTimes'))
+  const { names } = await autoStartConfig()
+  const wanted = new Set(names.length === 0 ? [] : times.map((time) => `wake-at-${time.replace(':', '')}`))
+  const listed = await kettu.call('background.list').catch(() => null)
+  for (const schedule of listed?.schedules ?? []) {
+    if (schedule.name.startsWith('wake-at-') && !wanted.has(schedule.name)) {
+      await kettu.call('background.cancel', schedule.name).catch(() => {})
+    }
+  }
+  if (names.length === 0) return
+  for (const time of times) {
+    const at = nextOccurrence(time, Date.now())
+    if (at !== null) await kettu.call('background.schedule', `wake-at-${time.replace(':', '')}`, { at })
+  }
+}
+
+kettu.on('background.wake', ({ name }) => {
+  if (name !== 'auto-start' && !name.startsWith('wake-at-')) return
+  void (async () => {
+    const { names } = await autoStartConfig()
+    if (names.length === 0) {
+      await kettu.call('background.cancel', name).catch(() => {})
+      return
+    }
+    await wakeNamedSandboxes(name === 'auto-start' ? 'schedule' : name)
+    if (name.startsWith('wake-at-')) await reconcileWakeTimes()
+  })().catch((error) => console.log(`[sbx-kettu] schedule: ${errorMessage(error)}`))
 })
 
 module.exports = {
@@ -1521,6 +1688,8 @@ module.exports = {
   validName,
   parseKitRefs,
   kitRefsOrDefault,
+  nextOccurrence,
+  parseWakeTimes,
   apiFailure,
   operationUrlFrom,
   extractLoginUrl,
