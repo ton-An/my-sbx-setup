@@ -17,6 +17,7 @@ const {
   operationUrlFrom,
   extractLoginUrl,
   extractKettuPairingLink,
+  extractKettuQr,
   repoDirectoryFromUrl,
   redact,
   sandboxSummary,
@@ -106,6 +107,60 @@ test('extractKettuPairingLink returns only the one-time Kettu link', () => {
   assert.equal(extractKettuPairingLink(`Paste this pairing link:\n${url}\n`), url)
   assert.equal(extractKettuPairingLink('https://example.com/pair#abc_DEF-123'), null)
   assert.equal(extractKettuPairingLink('https://kettu.sh/pair'), null)
+})
+
+const FINDER = ['#######', '#.....#', '#.###.#', '#.###.#', '#.###.#', '#.....#', '#######']
+
+function finderQrMatrix() {
+  const size = 21
+  const matrix = Array.from({ length: size }, (_, y) =>
+    Array.from({ length: size }, (_, x) => (x * 7 + y * 3) % 5 === 0),
+  )
+  for (const [top, left] of [[0, 0], [0, size - 7], [size - 7, 0]]) {
+    for (let y = 0; y < 7; y += 1) {
+      for (let x = 0; x < 7; x += 1) matrix[top + y][left + x] = FINDER[y][x] === '#'
+    }
+  }
+  return matrix
+}
+
+function halfBlockArt(matrix, negative, quiet = 2) {
+  const size = matrix.length + quiet * 2
+  const cells = Array.from({ length: size }, (_, y) =>
+    Array.from({ length: size }, (_, x) => {
+      const inside = y >= quiet && y < size - quiet && x >= quiet && x < size - quiet
+      return inside ? matrix[y - quiet][x - quiet] !== negative : negative
+    }),
+  )
+  if (cells.length % 2 === 1) cells.push(Array.from({ length: size }, () => negative))
+  const lines = []
+  for (let y = 0; y < cells.length; y += 2) {
+    let line = ''
+    for (let x = 0; x < size; x += 1) {
+      const top = cells[y][x]
+      const bottom = cells[y + 1][x]
+      line += top && bottom ? '\u2588' : top ? '\u2580' : bottom ? '\u2584' : ' '
+    }
+    lines.push(line)
+  }
+  return lines.join('\n')
+}
+
+test('extractKettuQr keeps a code as drawn and flips the negative Kettu prints', () => {
+  const matrix = finderQrMatrix()
+  const positive = halfBlockArt(matrix, false)
+  const negative = halfBlockArt(matrix, true)
+  const url = 'https://kettu.sh/pair#abc_DEF-123'
+  const output = (art) => art.split('\n').map((line) => `\x1b[30;107m${line}\x1b[0m`).join('\n')
+
+  const trimmed = (art) => art.split('\n').filter((line) => line.trim() !== '').join('\n')
+  assert.equal(trimmed(extractKettuQr(`Pair with Kettu\n${output(positive)}\n${url}\n`)), trimmed(positive))
+  assert.equal(
+    trimmed(extractKettuQr(`Pair with Kettu\n${output(negative)}\n${url}\n`)),
+    trimmed(positive),
+    'Kettu draws light modules as blocks, which only reads on a dark terminal',
+  )
+  assert.equal(extractKettuQr('Pair with Kettu\n'), null)
 })
 
 test('repoDirectoryFromUrl accepts public Git URLs and derives a safe directory', () => {

@@ -291,9 +291,10 @@ test('create configures Tailscale and Kettu before cloning with an argument vect
   const qr = pairing.blocks.find((block) => block.type === 'code' && block.title === 'Scan this code with Kettu')
   assert.ok(qr, 'the pairing view shows the QR code kettu pair prints')
   assert.equal(qr.code.includes('\x1b'), false, 'the terminal colours are stripped')
-  assert.match(qr.code, /^█████/)
-  assert.equal(qr.code.includes('\x1b'), false, 'the terminal colours are stripped')
-  assert.equal(qr.code.split('\n').length, 6)
+  const qrLines = qr.code.split('\n')
+  assert.equal(qrLines.length, 6)
+  assert.equal(qrLines[0].trim(), '', 'kettu draws the code as a negative, so its quiet zone comes out blank')
+  assert.match(qr.code, /█▀▀▀▀▀█/, 'the finders are dark on light')
 
   await plugin.advance(500)
   for (let turn = 0; turn < 15; turn += 1) await plugin.advance(0)

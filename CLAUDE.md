@@ -165,6 +165,10 @@ git push cloud main        # later: git pull cloud main
   the base `mistral` service and the regional `mistral-regional` service, whose cloud custom secret lists both hosts.
 - Two kits must not write the same file. The Vibe config belongs only in `vibe-config`.
 - Lifecycle hooks only see environment variables that are listed under `env:`.
+- `kettu pair` draws its QR as a negative with a solid border, which scans in a dark terminal and not on a
+  page block's light background. The plugin reads the half-block art back into cells, trims the border, and
+  inverts when the top-left finder has fewer than 25 of its 33 dark cells, so the block shows dark modules on
+  a light quiet zone either way.
 - Kettu lists a sandbox under its host's `remote.name`, kept in
   `~/.local/share/kettu/settings.json` and read only when the daemon starts; there is no CLI and no file
   watcher for it. `kettu-host` takes a `name` arg and writes it before `exec kettu run`, and the plugin

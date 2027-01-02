@@ -318,8 +318,83 @@ function stripAnsi(text) {
   return text.replace(/\x1b\[[0-9;]*m/g, '')
 }
 
+/** @param {string} art @returns {boolean[][]} */
+function qrCells(art) {
+  const lines = art.split('\n')
+  const width = lines.reduce((max, line) => Math.max(max, line.length), 0)
+  /** @type {boolean[][]} */
+  const cells = []
+  for (const line of lines) {
+    /** @type {boolean[]} */
+    const top = []
+    /** @type {boolean[]} */
+    const bottom = []
+    for (let index = 0; index < width; index += 1) {
+      const char = line[index] ?? ' '
+      top.push(char === '\u2588' || char === '\u2580')
+      bottom.push(char === '\u2588' || char === '\u2584')
+    }
+    cells.push(top, bottom)
+  }
+  return cells
+}
+
+/** @param {boolean[]} values */
+function qrUniform(values) {
+  return values.every((value) => value === values[0])
+}
+
 /**
- * The QR code `kettu pair` prints, as the half-block rows a terminal shows it with. Kettu omits it
+ * The bounds of the code itself, which Kettu surrounds with a border of one colour: its quiet zone.
+ * @param {boolean[][]} cells
+ * @returns {{ top: number, bottom: number, left: number, right: number }}
+ */
+function qrContentBounds(cells) {
+  let top = 0
+  let bottom = cells.length - 1
+  let left = 0
+  let right = (cells[0]?.length ?? 1) - 1
+  for (;;) {
+    if (bottom > top && qrUniform(cells[top].slice(left, right + 1))) {
+      top += 1
+    } else if (bottom > top && qrUniform(cells[bottom].slice(left, right + 1))) {
+      bottom -= 1
+    } else if (right > left && qrUniform(cells.slice(top, bottom + 1).map((row) => row[left]))) {
+      left += 1
+    } else if (right > left && qrUniform(cells.slice(top, bottom + 1).map((row) => row[right]))) {
+      right -= 1
+    } else {
+      return { top, bottom, left, right }
+    }
+  }
+}
+
+/**
+ * A QR finder is a dark 7 by 7 square with a light ring inside it: 33 dark cells. Fewer than half of
+ * them means the drawing is a negative, which a terminal shows correctly and a light page block does not.
+ * @param {boolean[][]} cells
+ */
+function qrIsNegative(cells) {
+  const { top, bottom, left, right } = qrContentBounds(cells)
+  if (bottom - top < 6 || right - left < 6) return false
+  let dark = 0
+  for (let y = top; y < top + 7; y += 1) {
+    for (let x = left; x < left + 7; x += 1) {
+      if (cells[y][x]) dark += 1
+    }
+  }
+  return dark < 25
+}
+
+/** @param {string} art @returns {string} */
+function invertQrArt(art) {
+  return art.replace(/[\u2580\u2584\u2588 ]/g, (char) =>
+    char === '\u2588' ? ' ' : char === ' ' ? '\u2588' : char === '\u2580' ? '\u2584' : '\u2580',
+  )
+}
+
+/**
+ * The QR code `kettu pair` prints, drawn on the light background a page block has. Kettu omits it
  * for `--link`, which is why the plugin asks for the default form and reads the link out of the rest.
  * @param {string} output
  * @returns {string | null}
@@ -339,7 +414,8 @@ function extractKettuQr(output) {
     }
   }
   if (start < 0 || end - start < 4) return null
-  return lines.slice(start, end + 1).join('\n')
+  const art = lines.slice(start, end + 1).join('\n')
+  return qrIsNegative(qrCells(art)) ? invertQrArt(art) : art
 }
 
 /** @param {unknown} raw @returns {SandboxCredential[]} */
@@ -1311,6 +1387,7 @@ module.exports = {
   operationUrlFrom,
   extractLoginUrl,
   extractKettuPairingLink,
+  extractKettuQr,
   repoDirectoryFromUrl,
   redact,
   sandboxSummary,
