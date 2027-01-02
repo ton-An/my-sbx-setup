@@ -46,17 +46,17 @@ sbx login
 sbx --cloud policy init balanced
 sbx --cloud setup ssh
 sbx --cloud secret set mistral                        # base kit; use the same key
-sbx --cloud secret set mistral-regional               # kit-declared service; the same key
+sbx --cloud secret set-custom --name mistral-regional --env MISTRAL_API_KEY \
+  --host api.eu.mistral.ai --host api.us.mistral.ai \
+  --header Authorization --format 'Bearer %s'          # regional EU/US key
 sbx --cloud secret set github                 # asks for a token, e.g. from gh auth token
 ```
 
-Use the same Mistral key for `mistral` and `mistral-regional`; Mistral accepts it across regions.
-Keep `mistral-regional` a **service secret** unless you always create sandboxes with `sbx`. A
-`set-custom` secret keeps working for sandboxes that `sbx` itself creates, which wire the account's secrets in, but it is stored under the service type
-`custom:docker-sbx:<name>`: the sandbox create API refuses it for the kit's `mistral-regional`
-credential, so a sandbox created any other way, such as from the Kettu plugin, reaches only the
-global endpoint. For an existing custom `mistral-regional`, run
-`sbx --cloud secret rm mistral-regional` and then `sbx --cloud secret set mistral-regional`.
+Use the same Mistral key for both; Mistral accepts it across regions. The cloud CLI only knows the
+built-in services (`mistral`, `github`, …), so a kit-declared service like `mistral-regional` takes a
+`set-custom` secret. That secret injects at its two hosts for sandboxes `sbx` creates itself; a
+sandbox created by another client, such as the Kettu plugin, reaches only the global endpoint the
+bound `mistral` credential covers.
 
 ## Use
 

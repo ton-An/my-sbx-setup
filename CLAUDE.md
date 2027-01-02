@@ -79,7 +79,9 @@ sbx login
 sbx --cloud policy init balanced
 sbx --cloud setup ssh
 sbx --cloud secret set mistral                        # base kit; use the same key
-sbx --cloud secret set mistral-regional               # kit-declared service; the same key
+sbx --cloud secret set-custom --name mistral-regional --env MISTRAL_API_KEY \
+  --host api.eu.mistral.ai --host api.us.mistral.ai \
+  --header Authorization --format 'Bearer %s'
 # The vscode-tunnel secret below keeps its own regional --host flags.
 security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx --cloud secret set-custom --name vscode-tunnel --env VSCODE_TUNNEL_TOKEN \
   --host global.rel.tunnels.api.visualstudio.com --host usw2.rel.tunnels.api.visualstudio.com \
@@ -176,7 +178,8 @@ git push cloud main        # later: git pull cloud main
   custom secret binds only when its display name is exactly the service name. Sandboxes that `sbx`
   creates itself still get a custom secret's EU/US injection, host-keyed and not shown in
   `bindings`; a create from the plugin gets only the credentials it binds. Kit-declared services
-  therefore want `sbx --cloud secret set <service>`, a `token` secret.
+  therefore cannot be answered in the cloud: `sbx --cloud secret set` accepts only the built-in
+  services, so a kit-declared one like `mistral-regional` can only be a `set-custom` secret.
 - A network-policy allow entry covers that host only; `*.kettu.sh` would be needed for subdomains.
   `https://kettu.sh/install` 301-redirects to `www.kettu.sh`, so the install allow list needs both.
   Never pipe a download into `sh` (`curl ... | sh -s`): a refused fetch leaves `sh` with empty input,
