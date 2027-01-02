@@ -171,8 +171,12 @@ git push cloud main        # later: git pull cloud main
   sandbox read shows what was answered under `bindings.credentials[].outcome`.
 - A kit credential accepts only the secret types it declares, and `credential@1` with
   `proxyManaged: true` accepts `token`. A `set-custom` secret is stored under the service type
-  `custom:docker-sbx:<name>`, so a sandbox create refuses it with `BINDING_REJECTED`
-  ("not a secret for service …"). Kit-declared services want `sbx --cloud secret set <service>`.
+  `custom:docker-sbx:<name>` and its display name carries the `docker-sbx:` prefix, so the create
+  API refuses it for a kit credential with `BINDING_REJECTED` ("not a secret for service …"); a
+  custom secret binds only when its display name is exactly the service name. Sandboxes that `sbx`
+  creates itself still get a custom secret's EU/US injection, host-keyed and not shown in
+  `bindings`; a create from the plugin gets only the credentials it binds. Kit-declared services
+  therefore want `sbx --cloud secret set <service>`, a `token` secret.
 - A network-policy allow entry covers that host only; `*.kettu.sh` would be needed for subdomains.
   `https://kettu.sh/install` 301-redirects to `www.kettu.sh`, so the install allow list needs both.
   Never pipe a download into `sh` (`curl ... | sh -s`): a refused fetch leaves `sh` with empty input,
