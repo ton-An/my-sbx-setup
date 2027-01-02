@@ -4,7 +4,7 @@ schemaVersion: "3"
 kind: mixin
 displayName: kettu-host
 description: Kettu headless host on loopback, paired through Tailscale
-version: "0.1.5"
+version: "0.1.6"
 
 args:
   version:
@@ -29,6 +29,10 @@ capabilities:
                   - "kettu.sh"
                   - "api.kettu.sh"
                   - "app.kettu.sh"
+                  # The account service: `kettu login` gets the token the push gateway takes.
+                  - "www.kettu.sh"
+                  # The push gateway: the host posts there, and it reaches APNs.
+                  - "push.kettu.sh"
                   - "registry.npmjs.org"
 
     - type: com.docker.sandbox/lifecycle@1

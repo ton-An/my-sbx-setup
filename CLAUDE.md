@@ -175,6 +175,14 @@ git push cloud main        # later: git pull cloud main
   matrix as a one-bit grayscale PNG in an `image` block: a `data:` src of about 36 KB, under the 256 KB a
   page allows, and square, unlike the rows. The encoder is inline (stored-block deflate, CRC32, Adler32);
   `encoding.base64Encode` does the encoding, so the plugin needs no dependency and no `btoa`.
+- Notifications reach the phone through `https://push.kettu.sh/v1/push`: the host signs the body with its key
+  and seals the device's APNs token in it, so the gateway, not the sandbox, talks to Apple. Two things are
+  needed and neither was there: the host may reach that gateway (and `www.kettu.sh` for the `kettu login` token
+  that every push request carries — without the token `remote-host` returns before sending), so `kettu-host`
+  now allows both at runtime. A local sandbox has no egress policy, which is why the same kit pushed there.
+- `kettu direct add` refuses an address it already lists ("This address is already in the list"), and the plugin
+  used to treat that as a setup failure, so a re-run after a page reload showed "Retry setup" only. It reads
+  `remote.direct.addresses` from `~/.local/share/kettu/settings.json` and adds only what is missing.
 - Kettu lists a sandbox under its host's `remote.name`, kept in
   `~/.local/share/kettu/settings.json` and read only when the daemon starts; there is no CLI and no file
   watcher for it. `kettu-host` takes a `name` arg and writes it before `exec kettu run`, and the plugin
