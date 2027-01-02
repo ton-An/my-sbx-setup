@@ -4,7 +4,7 @@ schemaVersion: "3"
 kind: mixin
 displayName: kettu-host
 description: Kettu headless host on loopback, paired through Tailscale
-version: "0.1.4"
+version: "0.1.5"
 
 args:
   version:
@@ -56,19 +56,39 @@ capabilities:
                         set -eu
                         exec >>/tmp/kettu-host.log 2>&1
                         export HOME=/home/agent
-                        settings=/home/agent/.local/share/kettu/settings.json
-                        if [ -n "${KETTU_HOST_NAME:-}" ]; then
-                            mkdir -p "${settings%/*}"
-                            if [ -f "$settings" ]; then
-                                jq --arg name "$KETTU_HOST_NAME" '.remote.name = $name' "$settings" > "$settings.tmp"
-                                mv "$settings.tmp" "$settings"
-                            else
-                                jq -n --arg name "$KETTU_HOST_NAME" '{remote: {name: $name}}' > "$settings"
-                            fi
-                        fi
                         export KETTU_DIRECT_PORT=4567
                         export KETTU_DIRECT_LISTEN=127.0.0.1
-                        exec /home/agent/.local/bin/kettu run
+                        kettu=/home/agent/.local/bin/kettu
+                        settings=/home/agent/.local/share/kettu/settings.json
+                        named() {
+                            [ -s "$settings" ] && jq -e .remote "$settings" >/dev/null 2>&1
+                        }
+                        set_name() {
+                            named || return 0
+                            jq --arg name "$1" '.remote.name = $name' "$settings" > "$settings.tmp"
+                            mv "$settings.tmp" "$settings"
+                        }
+                        if [ -n "${KETTU_HOST_NAME:-}" ] \
+                            && [ "$(jq -r '.remote.name // ""' "$settings" 2>/dev/null)" != "$KETTU_HOST_NAME" ]; then
+                            if named; then
+                                set_name "$KETTU_HOST_NAME"
+                            else
+                                mkdir -p "${settings%/*}"
+                                "$kettu" run &
+                                first=$!
+                                turns=0
+                                while [ "$turns" -lt 60 ] && ! named; do
+                                    kill -0 "$first" 2>/dev/null || break
+                                    sleep 1
+                                    turns=$((turns + 1))
+                                done
+                                kill "$first" 2>/dev/null || true
+                                wait "$first" 2>/dev/null || true
+                                sleep 2
+                                set_name "$KETTU_HOST_NAME"
+                            fi
+                        fi
+                        exec "$kettu" run
                 user: "agent"
                 env: [KETTU_HOST_NAME]
                 background: true
