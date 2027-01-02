@@ -55,8 +55,9 @@ sbx --cloud secret set github                 # asks for a token, e.g. from gh a
 Use the same Mistral key for both; Mistral accepts it across regions. The cloud CLI only knows the
 built-in services (`mistral`, `github`, …), so a kit-declared service like `mistral-regional` takes a
 `set-custom` secret. That secret injects at its two hosts for sandboxes `sbx` creates itself. A
-sandbox created by another client, such as the Kettu plugin, instead binds a secret named exactly
-`mistral-regional`, which the plugin stores from its regional-key setting.
+sandbox created by another client, such as the Kettu plugin, binds only a secret whose stored name is
+exactly `mistral-regional`; neither `sbx` command can create one, so such a sandbox stays on the global
+endpoint the bound `mistral` credential covers.
 
 ## Use
 

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sbx-kettu",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Control Docker Cloud Sandboxes from Kettu, prepare a private Kettu host over Tailscale, and optionally clone a Git repository.",
   "author": {
     "name": "ton-An"
@@ -103,25 +103,6 @@
           "unit": {
             "en": "min",
             "zh-CN": "分钟"
-          }
-        },
-        {
-          "type": "section",
-          "title": {
-            "en": "Mistral regional access",
-            "zh-CN": "Mistral 区域访问"
-          }
-        },
-        {
-          "key": "mistralRegionalKey",
-          "type": "secret",
-          "title": {
-            "en": "Regional Mistral key (optional)",
-            "zh-CN": "区域 Mistral Key（可选）"
-          },
-          "description": {
-            "en": "Key for api.eu.mistral.ai and api.us.mistral.ai. The plugin stores it once as a custom secret named exactly mistral-regional, which is the only shape Docker Cloud binds to a kit-declared service, then binds it on every create. Leave empty to keep the sandbox on api.mistral.ai.",
-            "zh-CN": "用于 api.eu.mistral.ai 和 api.us.mistral.ai 的 Key。插件会以 mistral-regional 为名保存一次自定义 secret（这是 Docker Cloud 唯一能绑定到 kit 声明服务的形态），并在每次创建时绑定。留空则沙箱使用 api.mistral.ai。"
           }
         },
         {

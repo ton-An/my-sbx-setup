@@ -180,8 +180,8 @@ git push cloud main        # later: git pull cloud main
   `bindings`; a create from the plugin gets only the credentials it binds. Kit-declared services
   therefore cannot be answered by a client: `sbx --cloud secret set` accepts only the built-in
   services, `set-custom` stores `docker-sbx:<name>`, and the console's own Add key answers 400. The
-  one shape that binds is a custom secret whose stored name is exactly the service, which the plugin
-  stores from its regional-key setting (`POST /v0/secrets` with `custom.injection`) and binds.
+  one shape that binds is a custom secret whose stored name is exactly the service; the plugin binds
+  it if such a secret exists, and no secret belongs in plugin settings.
 - A network-policy allow entry covers that host only; `*.kettu.sh` would be needed for subdomains.
   `https://kettu.sh/install` 301-redirects to `www.kettu.sh`, so the install allow list needs both.
   Never pipe a download into `sh` (`curl ... | sh -s`): a refused fetch leaves `sh` with empty input,
