@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sbx-kettu",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Control Docker Cloud Sandboxes from Kettu, prepare a private Kettu host over Tailscale, and optionally clone a Git repository.",
   "author": {
     "name": "ton-An"
@@ -28,8 +28,8 @@
         "zh-CN": "SBX 沙箱"
       },
       "description": {
-        "en": "Manage Docker Cloud Sandboxes over HTTPS, prepare a Kettu host on the private tailnet, pair one confirmed device, and optionally clone a Git URL. An opt-in wake schedule (cadence and daily times) can start stopped sandboxes while Kettu runs on this computer. No host process or shell access.",
-        "zh-CN": "通过 HTTPS 管理 Docker 云沙箱，在私有尾网上准备 Kettu 主机、确认后配对一台设备，并可克隆 Git 仓库。可选的唤醒计划（节奏与每日时间）可在本机 Kettu 运行时启动已停止的沙箱。不启动主机进程，也不申请 Shell 权限。"
+        "en": "Manage Docker Cloud Sandboxes over HTTPS, prepare a Kettu host on the private tailnet, pair one confirmed device, and optionally clone a Git URL. An opt-in wake schedule (cadence and daily times) can start stopped sandboxes while Kettu runs on this computer. No host process or shell access. Created sandboxes keep their Kettu state (bots, pairing, settings — not chat transcripts) on a managed volume across delete + recreate with the same name.",
+        "zh-CN": "通过 HTTPS 管理 Docker 云沙箱，在私有尾网上准备 Kettu 主机、确认后配对一台设备，并可克隆 Git 仓库。可选的唤醒计划（节奏与每日时间）可在本机 Kettu 运行时启动已停止的沙箱。不启动主机进程，也不申请 Shell 权限。 创建的沙箱会把 Kettu 状态（机器人、配对、设置，不含聊天记录）保存在托管卷上，按同名删除后重建也能恢复。"
       },
       "script": "./sh.kettu/main.js",
       "api": 1,
@@ -108,6 +108,26 @@
             "en": "min",
             "zh-CN": "分钟"
           }
+        },
+        {
+          "type": "section",
+          "title": {
+            "en": "Persistence",
+            "zh-CN": "持久化"
+          }
+        },
+        {
+          "key": "persistKettuState",
+          "type": "boolean",
+          "title": {
+            "en": "Persistent Kettu state",
+            "zh-CN": "持久化 Kettu 状态"
+          },
+          "description": {
+            "en": "When creating a sandbox whose kit declares a volume path, attach a managed volume named kettu-<sandbox name> there, so bots, pairing and settings survive delete + recreate with the same name. Chat transcripts (threads.db) deliberately stay on the sandbox disk: they grow fast and would fill the fixed 100 MiB volume. Cloud volumes are fixed at 100 MiB and one per sandbox; the daemon cache stays on the sandbox disk. Delete the old sandbox and wait for the deletion before recreating with the same name.",
+            "zh-CN": "创建沙箱时，若套件声明了卷路径，就在此挂载一个名为 kettu-<沙箱名> 的托管卷，使机器人、配对和设置在按同名删除后重建时保留。聊天记录（threads.db）故意留在沙箱磁盘上：增长太快，会占满固定的 100 MiB 卷。云端卷固定为 100 MiB、每沙箱一个；守护进程缓存仍在沙箱磁盘上。按同名重建前请先删除旧沙箱并等待删除完成。"
+          },
+          "default": true
         },
         {
           "type": "section",

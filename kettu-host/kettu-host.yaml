@@ -4,7 +4,7 @@ schemaVersion: "3"
 kind: mixin
 displayName: kettu-host
 description: Kettu headless host on loopback, paired through Tailscale
-version: "0.1.7"
+version: "0.1.8"
 
 args:
   version:
@@ -43,9 +43,52 @@ capabilities:
                   - "*.notify.windows.com"
                   - "registry.npmjs.org"
 
+    # Persistent Kettu state across sandbox deletion. Cloud attaches one managed
+    # volume (the plugin ensures `kettu-<sandbox name>`) at this path; the install
+    # step below symlinks the state dirs into it. Local sandboxes get a block volume
+    # at this path directly. Cloud volumes are fixed at 100 MiB, so the daemon cache
+    # (versions/) stays on the sandbox disk and is reinstalled on recreate.
+    - type: com.docker.sandbox/volume@1
+      optional: true
+      config:
+          path: /home/agent/.kettu-persist
+          size: 1Gi
+
     - type: com.docker.sandbox/lifecycle@1
       config:
           install:
+              - command:
+                    - sh
+                    - -c
+                    - |
+                        # Link the Kettu state dirs into the persistent volume path before
+                        # anything runs, so bots, pairing and settings survive delete +
+                        # recreate with the same name. Best effort: without a bound volume
+                        # these stay ordinary disk and nothing breaks.
+                        # Conversation transcripts (threads.db and its WAL/SHM/journal)
+                        # stay on the sandbox disk on purpose: they grow fast and would
+                        # fill the fixed 100 MiB cloud volume. Pre-linking them to the
+                        # ephemeral dir makes SQLite create all of them there.
+                        P=/home/agent/.kettu-persist
+                        E=/home/agent/.kettu-ephemeral
+                        K=/home/agent/.local/share/kettu
+                        mkdir -p "$P/state" "$P/remote" "$P/marketplace" "$E" "$K" 2>/dev/null
+                        for f in threads.db threads.db-wal threads.db-shm threads.db-journal; do
+                          if [ ! -e "$P/state/$f" ] && [ ! -L "$P/state/$f" ]; then
+                            ln -s "$E/$f" "$P/state/$f" 2>/dev/null
+                          fi
+                        done
+                        for d in state remote marketplace; do
+                          if [ ! -e "$K/$d" ] && [ ! -L "$K/$d" ]; then
+                            ln -s "$P/$d" "$K/$d" 2>/dev/null
+                          fi
+                        done
+                        if [ ! -e "$K/settings.json" ] && [ ! -L "$K/settings.json" ]; then
+                          ln -s "$P/settings.json" "$K/settings.json" 2>/dev/null
+                        fi
+                        true
+                user: "agent"
+                description: Link Kettu state dirs into the persistent volume path
               - command:
                     - sh
                     - -c

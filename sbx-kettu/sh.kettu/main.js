@@ -717,19 +717,28 @@ async function getSandbox(id) {
 }
 
 /**
- * The credential services a kit composition declares, and the secret types it accepts.
+ * The capabilities a kit composition declares.
  * @param {string[]} kitRefs
- * @returns {Promise<DeclaredCredential[]>}
+ * @returns {Promise<Record<string, any>[]>}
  */
-async function declaredCredentials(kitRefs) {
+async function resolveCapabilities(kitRefs) {
   const data = responseJson(await dockerFetch('/v0/kits/resolve', {
     method: 'POST',
     body: JSON.stringify({ kits: kitRefs.map((ref) => ({ ref })) }),
   }))
   if (!Array.isArray(data.capabilities)) throw new Error('Docker returned an invalid kit composition')
+  return data.capabilities
+}
+
+/**
+ * The credential services a kit composition declares, and the secret types it accepts.
+ * @param {Record<string, any>[]} capabilities
+ * @returns {DeclaredCredential[]}
+ */
+function declaredCredentials(capabilities) {
   /** @type {DeclaredCredential[]} */
   const declared = []
-  for (const entry of data.capabilities) {
+  for (const entry of capabilities) {
     const capability = /** @type {Record<string, any>} */ (entry ?? {})
     const binding = capability.binding
     const service = capability.instance?.service
@@ -747,6 +756,26 @@ async function declaredCredentials(kitRefs) {
     declared.push({ service, serviceType, accepted })
   }
   return declared
+}
+
+/**
+ * The optional volume paths a kit composition declares. Cloud attaches at most one
+ * managed volume per sandbox, and only at paths every declaring kit marks optional.
+ * @param {Record<string, any>[]} capabilities
+ * @returns {string[]}
+ */
+function declaredVolumePaths(capabilities) {
+  /** @type {string[]} */
+  const paths = []
+  for (const entry of capabilities) {
+    const capability = /** @type {Record<string, any>} */ (entry ?? {})
+    if (capability.type !== 'com.docker.sandbox/volume@1') continue
+    if (capability.binding?.kind !== 'volume') continue
+    if (capability.optional === false) continue
+    const path = capability.instance?.path
+    if (typeof path === 'string' && path.startsWith('/') && !paths.includes(path)) paths.push(path)
+  }
+  return paths
 }
 
 /** @returns {Promise<StoredSecret[]>} */
@@ -801,11 +830,67 @@ function credentialBindings(declared, secrets) {
   return bindings
 }
 
-/** @param {string[]} kitRefs */
-async function bindAccountSecrets(kitRefs) {
-  const declared = await declaredCredentials(kitRefs)
+/** @param {Record<string, any>[]} capabilities */
+async function bindAccountSecrets(capabilities) {
+  const declared = declaredCredentials(capabilities)
   if (declared.length === 0) return []
   return credentialBindings(declared, await listSecrets())
+}
+
+/**
+ * The managed volume name that persists one sandbox's Kettu state.
+ * @param {string} sandboxName
+ * @returns {string}
+ */
+function volumeNameFor(sandboxName) {
+  const cleaned = sandboxName.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48)
+  return `kettu-${cleaned || 'sandbox'}`
+}
+
+/**
+ * The id of the managed volume named `displayName`, creating it when missing.
+ * @param {string} displayName
+ * @returns {Promise<string>}
+ */
+async function ensureManagedVolume(displayName) {
+  const query = `?limit=50&filter=${encodeURIComponent(`display_name=${displayName}`)}`
+  const data = responseJson(await dockerFetch(`/v0/volumes${query}`))
+  /** @type {Record<string, any>[]} */
+  const volumes = Array.isArray(data.volumes) ? data.volumes : []
+  const found = volumes.find((volume) => volume && volume.display_name === displayName && typeof volume.id === 'string')
+  if (found) return found.id
+  const created = responseJson(await dockerFetch('/v0/volumes', {
+    method: 'POST',
+    headers: { 'idempotency-key': `kettu-volume-${await randomKey()}` },
+    body: JSON.stringify({ display_name: displayName }),
+  }))
+  if (typeof created.id !== 'string' || !created.id) throw new Error('Docker returned no volume ID')
+  return created.id
+}
+
+/**
+ * The sandbox create request body.
+ * @param {{ name: string, kitRefs: string[], ttlMinutes: number }} input
+ * @param {{ credentials: { service: string, secret_id: string }[], volumes: { path: string, volume_id: string }[] }} bindings
+ */
+function sandboxCreateBody(input, bindings) {
+  return {
+    display_name: input.name,
+    kits: input.kitRefs.map((ref) => ({
+      ref,
+      ...(ref.startsWith(NAME_ARG_KIT_PREFIX) && input.name ? { args: { name: input.name } } : {}),
+    })),
+    timeout_seconds: Math.round(input.ttlMinutes * 60),
+    on_timeout: 'stop',
+    ...(bindings.credentials.length > 0 || bindings.volumes.length > 0
+      ? {
+          bindings: {
+            ...(bindings.credentials.length > 0 ? { credentials: bindings.credentials } : {}),
+            ...(bindings.volumes.length > 0 ? { volumes: bindings.volumes } : {}),
+          },
+        }
+      : {}),
+  }
 }
 
 /** @param {string} id */
@@ -851,28 +936,30 @@ async function waitOperation(response) {
  * @param {{ name: string, kitRefs: string[], ttlMinutes: number }} input
  */
 async function createSandbox(input) {
-  const credentials = await bindAccountSecrets(input.kitRefs)
+  const capabilities = await resolveCapabilities(input.kitRefs)
+  const credentials = await bindAccountSecrets(capabilities)
+  const persist = (await kettu.call('settings.get', 'persistKettuState')) !== false
+  // Cloud attaches at most one managed volume per sandbox, at a kit-declared optional path.
+  const volumePaths = persist ? declaredVolumePaths(capabilities).slice(0, 1) : []
+  const volumes = []
+  for (const path of volumePaths) {
+    volumes.push({ path, volume_id: await ensureManagedVolume(volumeNameFor(input.name)) })
+  }
   let response
   try {
     response = await dockerFetch('/v0/sandboxes', {
       method: 'POST',
       headers: { 'idempotency-key': `kettu-${await randomKey()}` },
-      body: JSON.stringify({
-        display_name: input.name,
-        kits: input.kitRefs.map((ref) => ({
-          ref,
-          ...(ref.startsWith(NAME_ARG_KIT_PREFIX) && input.name ? { args: { name: input.name } } : {}),
-        })),
-        timeout_seconds: Math.round(input.ttlMinutes * 60),
-        on_timeout: 'stop',
-        ...(credentials.length > 0 ? { bindings: { credentials } } : {}),
-      }),
+      body: JSON.stringify(sandboxCreateBody(input, { credentials, volumes })),
       timeoutMs: 60_000,
     })
   } catch (error) {
     if (error instanceof Error && 'reason' in error && error.reason === 'NAME_IN_USE') {
       const requestId = 'requestId' in error ? String(error.requestId) : ''
       throw new Error(`A sandbox named "${input.name}" already exists. Choose another name or open the existing sandbox${requestId ? ` (request ${requestId})` : ''}.`)
+    }
+    if (error instanceof Error && 'status' in error && error.status === 409 && /bindings\.volumes/.test(error.message)) {
+      throw new Error(`The persistent volume "${volumeNameFor(input.name)}" is still attached to another sandbox. Delete that sandbox, wait for the deletion to finish, then create "${input.name}" again so the volume reattaches with its state.`)
     }
     throw error
   }
@@ -1701,4 +1788,11 @@ module.exports = {
   redact,
   sandboxSummary,
   statusTone,
+  resolveCapabilities,
+  declaredCredentials,
+  declaredVolumePaths,
+  volumeNameFor,
+  ensureManagedVolume,
+  sandboxCreateBody,
+  createSandbox,
 }
