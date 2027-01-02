@@ -23,6 +23,43 @@ function auth(request) {
   return { status: 200, body: { access_token: 'short-lived-token', expires_in: 3600 } }
 }
 
+const composition = {
+  capabilities: [
+    {
+      type: 'com.docker.sandbox/credential@1',
+      optional: true,
+      support: 'needs_binding',
+      instance: { service: 'mistral', phase: 'runtime' },
+      binding: { kind: 'secret', service_type: 'mistral', accepted_secret_types: ['token'] },
+    },
+    {
+      type: 'com.docker.sandbox/credential@1',
+      optional: true,
+      support: 'needs_binding',
+      instance: { service: 'mistral-regional', phase: 'runtime' },
+      binding: { kind: 'secret', service_type: 'mistral-regional', accepted_secret_types: ['token'] },
+    },
+  ],
+}
+
+const accountSecrets = {
+  secrets: [
+    { id: 'sec_mistral', display_name: 'docker-sbx:mistral', service_type: 'mistral', type: 'token' },
+    { id: 'sec_regional', display_name: 'docker-sbx:mistral-regional', service_type: 'custom:docker-sbx:mistral-regional', type: 'custom' },
+  ],
+  next_page_cursor: '',
+}
+
+function credentialLookups(request) {
+  if (request.url === 'https://public-api.docker.com/v0/kits/resolve' && request.method === 'POST') {
+    return { status: 200, body: composition }
+  }
+  if (request.url === 'https://public-api.docker.com/v0/secrets?limit=50') {
+    return { status: 200, body: accountSecrets }
+  }
+  return null
+}
+
 test('create rejects an unsafe Git URL before contacting Docker', async () => {
   const plugin = loadPlugin('.', {
     settings,
@@ -55,6 +92,8 @@ test('create reports a repeated sandbox name without retrying the create', async
     fetch: (request) => {
       const token = auth(request)
       if (token) return token
+      const lookup = credentialLookups(request)
+      if (lookup) return lookup
       if (request.url === 'https://public-api.docker.com/v0/sandboxes' && request.method === 'POST') {
         return {
           status: 409,
@@ -91,6 +130,45 @@ test('create reports a repeated sandbox name without retrying the create', async
   assert.equal(plugin.requests.filter((request) => request.method === 'POST' && request.url === 'https://public-api.docker.com/v0/sandboxes').length, 1)
 })
 
+test('create binds the account secrets the kit composition declares', async () => {
+  let created = null
+  const plugin = loadPlugin('.', {
+    settings,
+    secrets: { dockerPat: 'test-pat' },
+    fetch: (request) => {
+      const token = auth(request)
+      if (token) return token
+      const lookup = credentialLookups(request)
+      if (lookup) return lookup
+      if (request.url === 'https://public-api.docker.com/v0/sandboxes' && request.method === 'POST') {
+        created = request.body
+        return { status: 201, headers: { location: '/v0/sandboxes/sbx_2' }, body: { id: 'sbx_2' } }
+      }
+      if (request.url === 'https://public-api.docker.com/v0/sandboxes/sbx_2') {
+        return { status: 200, body: { ...sandbox, id: 'sbx_2', status: 'running' } }
+      }
+      if (request.url.endsWith('/processes') && request.method === 'POST') return { status: 201, body: { id: 'proc_1' } }
+      if (/\/processes\/proc_1\/output/.test(request.url)) {
+        return { status: 200, body: { chunks: [], next_resume_from: '', exited: { exit_code: 0 } } }
+      }
+      throw new Error(`Unexpected request: ${request.method} ${request.url}`)
+    },
+  })
+  await plugin.hook('view.action', {
+    view: 'create',
+    action: 'create',
+    row: '',
+    params: {},
+    values: { name: 'folio', kits: settings.kitRefs, repoUrl: '', ttlMinutes: 360 },
+    locale: 'en',
+  })
+  for (let turn = 0; turn < 10; turn += 1) await plugin.advance(0)
+  assert.ok(created)
+  assert.deepEqual(created.bindings, {
+    credentials: [{ service: 'mistral', secret_id: 'sec_mistral' }],
+  })
+})
+
 test('create configures Tailscale and Kettu before cloning with an argument vector', async () => {
   const commands = []
   const processRequests = []
@@ -105,6 +183,8 @@ test('create configures Tailscale and Kettu before cloning with an argument vect
     fetch: (request) => {
       const token = auth(request)
       if (token) return token
+      const lookup = credentialLookups(request)
+      if (lookup) return lookup
       if (request.url === 'https://public-api.docker.com/v0/sandboxes' && request.method === 'POST') {
         assert.deepEqual(request.body.kits, [{ ref: settings.kitRefs }])
         return { status: 201, headers: { location: '/v0/sandboxes/sbx_1' }, body: { id: 'sbx_1' } }

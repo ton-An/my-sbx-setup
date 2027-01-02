@@ -149,7 +149,18 @@ test('sandboxSummary reads the Docker wire names', () => {
       imageRef: 'example/image:latest',
       createdAt: '2026-01-01T00:00:00Z',
       onTimeout: 'stop',
+      credentials: [],
     },
+  )
+})
+
+test('sandboxSummary reads the credential bindings the runtime answered', () => {
+  assert.deepEqual(
+    sandboxSummary({
+      id: 'sbx_2',
+      bindings: { credentials: [{ service: 'mistral', outcome: 'bound', secret_id: 'sec_1' }] },
+    }).credentials,
+    [{ service: 'mistral', outcome: 'bound' }],
   )
 })
 

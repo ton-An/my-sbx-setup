@@ -79,9 +79,7 @@ sbx login
 sbx --cloud policy init balanced
 sbx --cloud setup ssh
 sbx --cloud secret set mistral                        # base kit; use the same key
-sbx --cloud secret set-custom --name mistral-regional --env MISTRAL_API_KEY \
-  --host api.eu.mistral.ai --host api.us.mistral.ai \
-  --header Authorization --format 'Bearer %s'
+sbx --cloud secret set mistral-regional               # kit-declared service; the same key
 # The vscode-tunnel secret below keeps its own regional --host flags.
 security find-generic-password -s vscode-cli -a vscode-cli-0 -w | jq -r .a | sbx --cloud secret set-custom --name vscode-tunnel --env VSCODE_TUNNEL_TOKEN \
   --host global.rel.tunnels.api.visualstudio.com --host usw2.rel.tunnels.api.visualstudio.com \
@@ -165,6 +163,16 @@ git push cloud main        # later: git pull cloud main
   the base `mistral` service and the regional `mistral-regional` service, whose cloud custom secret lists both hosts.
 - Two kits must not write the same file. The Vibe config belongs only in `vibe-config`.
 - Lifecycle hooks only see environment variables that are listed under `env:`.
+- Cloud credential binding happens in the *client*, not on the server: a create that sends no
+  `bindings.credentials` gets no secret, and an optional credential is skipped without a word, so
+  `MISTRAL_API_KEY` is simply absent and Vibe asks to sign in. Send
+  `{"bindings":{"credentials":[{"service":"…","secret_id":"…"}]}}`; `sbx` and the SDK resolve the
+  account's secrets for you (`BindDefaultSecrets`), a raw `/v0/sandboxes` create does not. The
+  sandbox read shows what was answered under `bindings.credentials[].outcome`.
+- A kit credential accepts only the secret types it declares, and `credential@1` with
+  `proxyManaged: true` accepts `token`. A `set-custom` secret is stored under the service type
+  `custom:docker-sbx:<name>`, so a sandbox create refuses it with `BINDING_REJECTED`
+  ("not a secret for service …"). Kit-declared services want `sbx --cloud secret set <service>`.
 - A network-policy allow entry covers that host only; `*.kettu.sh` would be needed for subdomains.
   `https://kettu.sh/install` 301-redirects to `www.kettu.sh`, so the install allow list needs both.
   Never pipe a download into `sh` (`curl ... | sh -s`): a refused fetch leaves `sh` with empty input,

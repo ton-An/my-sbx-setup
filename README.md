@@ -46,15 +46,16 @@ sbx login
 sbx --cloud policy init balanced
 sbx --cloud setup ssh
 sbx --cloud secret set mistral                        # base kit; use the same key
-sbx --cloud secret set-custom --name mistral-regional --env MISTRAL_API_KEY \
-  --host api.eu.mistral.ai --host api.us.mistral.ai \
-  --header Authorization --format 'Bearer %s'          # asks for the regional key
+sbx --cloud secret set mistral-regional               # kit-declared service; the same key
 sbx --cloud secret set github                 # asks for a token, e.g. from gh auth token
 ```
 
 Use the same Mistral key for `mistral` and `mistral-regional`; Mistral accepts it across regions.
-For an existing cloud `mistral-regional` secret, run `sbx --cloud secret rm mistral-regional` and then
-the `set-custom` command above to register both hosts.
+`mistral-regional` must be a **service secret**, not a `set-custom` one: the kit declares a `token`
+credential for it, and a custom secret is stored under the service type `custom:docker-sbx:<name>`,
+so a sandbox create refuses it and the EU endpoint gets no key. For an existing custom
+`mistral-regional`, run `sbx --cloud secret rm mistral-regional` and then
+`sbx --cloud secret set mistral-regional`.
 
 ## Use
 

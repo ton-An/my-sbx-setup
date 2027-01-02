@@ -6,7 +6,10 @@
 /** @typedef {import('../types/index.d.ts').ViewBadge} ViewBadge */
 /** @typedef {import('../types/index.d.ts').FetchInit} FetchInit */
 /** @typedef {import('../types/index.d.ts').FetchResponse} FetchResponse */
-/** @typedef {{ id: string, displayName: string, status: string, imageRef: string, createdAt: string, onTimeout: string }} Sandbox */
+/** @typedef {{ id: string, displayName: string, status: string, imageRef: string, createdAt: string, onTimeout: string, credentials: SandboxCredential[] }} Sandbox */
+/** @typedef {{ service: string, outcome: string }} SandboxCredential */
+/** @typedef {{ service: string, serviceType: string, accepted: string[] }} DeclaredCredential */
+/** @typedef {{ id: string, displayName: string, serviceType: string, type: string, sandboxId: string }} StoredSecret */
 /** @typedef {{ value: string, expiresAt: number, username: string }} TokenCache */
 /** @typedef {{ kind: string, phase: 'waiting' | 'error', message: string, at: number }} OperationState */
 /** @typedef {{ state: 'checking' | 'connected' | 'needs-login' | 'unavailable' | 'error', at: number, dnsName?: string, loginUrl?: string, message?: string }} TailscaleState */
@@ -68,6 +71,12 @@ const TEXT = {
     image: 'Image',
     createdAt: 'Created',
     timeout: 'On timeout',
+    credsTitle: 'Credentials',
+    credsNone: 'No kit credential is bound',
+    credsNoneText: 'The kits of this sandbox declare a credential that nothing answered, so an agent that needs an API key starts signed out. Set the service secret, then recreate the sandbox.',
+    credsBound: 'Bound',
+    credsUnbound: 'Unbound',
+    credsUnboundText: 'this agent starts without a key',
     tailscaleTitle: 'Tailscale',
     tsChecking: 'Checking Tailscale…',
     tsConnected: 'Connected',
@@ -149,6 +158,12 @@ const TEXT = {
     image: '镜像',
     createdAt: '创建于',
     timeout: '超时时',
+    credsTitle: '凭据',
+    credsNone: '未绑定任何 kit 凭据',
+    credsNoneText: '此沙箱的 kit 声明了凭据，但没有任何结果，需要 API key 的智能体将以未登录状态启动。请设置该服务口令，然后重建沙箱。',
+    credsBound: '已绑定',
+    credsUnbound: '未绑定',
+    credsUnboundText: '该智能体没有 key 即启动',
     tailscaleTitle: 'Tailscale',
     tsChecking: '正在检查 Tailscale…',
     tsConnected: '已连接',
@@ -294,10 +309,24 @@ function extractKettuPairingLink(output) {
   return KETTU_PAIRING_URL_PATTERN.exec(output)?.[0] ?? null
 }
 
+/** @param {unknown} raw @returns {SandboxCredential[]} */
+function sandboxCredentials(raw) {
+  const bindings = /** @type {{ credentials?: unknown }} */ (raw ?? {})
+  if (!Array.isArray(bindings.credentials)) return []
+  return bindings.credentials.map((entry) => {
+    const credential = /** @type {Record<string, unknown>} */ (entry ?? {})
+    return {
+      service: String(credential.service ?? ''),
+      outcome: String(credential.outcome ?? ''),
+    }
+  })
+}
+
 /** @param {Record<string, unknown>} raw @returns {Sandbox} */
 function sandboxSummary(raw) {
   return {
     id: String(raw.id ?? ''),
+    credentials: sandboxCredentials(raw.bindings),
     displayName: typeof raw.display_name === 'string' ? raw.display_name : '',
     status: String(raw.status ?? 'unknown'),
     imageRef: typeof raw.image_ref === 'string' ? raw.image_ref : '',
@@ -463,6 +492,93 @@ async function getSandbox(id) {
   return sandboxSummary(data)
 }
 
+/**
+ * The credential services a kit composition declares, and the secret types it accepts.
+ * @param {string[]} kitRefs
+ * @returns {Promise<DeclaredCredential[]>}
+ */
+async function declaredCredentials(kitRefs) {
+  const data = responseJson(await dockerFetch('/v0/kits/resolve', {
+    method: 'POST',
+    body: JSON.stringify({ kits: kitRefs.map((ref) => ({ ref })) }),
+  }))
+  if (!Array.isArray(data.capabilities)) throw new Error('Docker returned an invalid kit composition')
+  /** @type {DeclaredCredential[]} */
+  const declared = []
+  for (const entry of data.capabilities) {
+    const capability = /** @type {Record<string, any>} */ (entry ?? {})
+    const binding = capability.binding
+    const service = capability.instance?.service
+    if (capability.support !== 'needs_binding' || binding?.kind !== 'secret') continue
+    if (typeof service !== 'string' || service === '') continue
+    const accepted = Array.isArray(binding.accepted_secret_types)
+      ? binding.accepted_secret_types.filter((type) => typeof type === 'string')
+      : []
+    const known = declared.find((candidate) => candidate.service === service)
+    if (known) {
+      known.accepted = known.accepted.filter((type) => accepted.includes(type))
+      continue
+    }
+    const serviceType = typeof binding.service_type === 'string' && binding.service_type ? binding.service_type : service
+    declared.push({ service, serviceType, accepted })
+  }
+  return declared
+}
+
+/** @returns {Promise<StoredSecret[]>} */
+async function listSecrets() {
+  /** @type {StoredSecret[]} */
+  const items = []
+  let cursor = ''
+  for (let page = 0; page < 20; page += 1) {
+    const query = `?limit=50${cursor ? `&page_cursor=${encodeURIComponent(cursor)}` : ''}`
+    const data = responseJson(await dockerFetch(`/v0/secrets${query}`))
+    if (!Array.isArray(data.secrets)) throw new Error('Docker returned an invalid secret list')
+    for (const entry of data.secrets) {
+      const secret = /** @type {Record<string, unknown>} */ (entry ?? {})
+      items.push({
+        id: String(secret.id ?? ''),
+        displayName: String(secret.display_name ?? ''),
+        serviceType: String(secret.service_type ?? ''),
+        type: String(secret.type ?? ''),
+        sandboxId: String(secret.sandbox_id ?? ''),
+      })
+    }
+    cursor = typeof data.next_page_cursor === 'string' ? data.next_page_cursor : ''
+    if (!cursor) return items
+  }
+  throw new Error('Docker returned too many secret pages')
+}
+
+/**
+ * The bindings a create must name: the runtime answers only the credentials the request binds,
+ * so an optional credential left unnamed leaves its agent without a key.
+ * @param {DeclaredCredential[]} declared
+ * @param {StoredSecret[]} secrets
+ * @returns {{ service: string, secret_id: string }[]}
+ */
+function credentialBindings(declared, secrets) {
+  /** @type {{ service: string, secret_id: string }[]} */
+  const bindings = []
+  for (const credential of declared) {
+    const candidates = secrets.filter((secret) => secret.id !== '' && secret.sandboxId === ''
+      && (secret.serviceType === credential.serviceType
+        || (secret.type === 'custom' && secret.displayName === credential.service))
+      && (credential.accepted.length === 0 || credential.accepted.includes(secret.type)))
+    const preferred = candidates.find((secret) => secret.displayName === `docker-sbx:${credential.serviceType}`)
+    const chosen = preferred ?? (candidates.length === 1 ? candidates[0] : null)
+    if (chosen) bindings.push({ service: credential.service, secret_id: chosen.id })
+  }
+  return bindings
+}
+
+/** @param {string[]} kitRefs */
+async function bindAccountSecrets(kitRefs) {
+  const declared = await declaredCredentials(kitRefs)
+  if (declared.length === 0) return []
+  return credentialBindings(declared, await listSecrets())
+}
+
 /** @param {string} id */
 async function waitForRunning(id) {
   for (let attempt = 0; attempt < 150; attempt += 1) {
@@ -506,6 +622,7 @@ async function waitOperation(response) {
  * @param {{ name: string, kitRefs: string[], ttlMinutes: number }} input
  */
 async function createSandbox(input) {
+  const credentials = await bindAccountSecrets(input.kitRefs)
   let response
   try {
     response = await dockerFetch('/v0/sandboxes', {
@@ -516,6 +633,7 @@ async function createSandbox(input) {
         kits: input.kitRefs.map((ref) => ({ ref })),
         timeout_seconds: Math.round(input.ttlMinutes * 60),
         on_timeout: 'stop',
+        ...(credentials.length > 0 ? { bindings: { credentials } } : {}),
       }),
       timeoutMs: 60_000,
     })
@@ -987,8 +1105,17 @@ async function detailView(id, locale) {
       ...(sandbox.createdAt ? [{ label: t('createdAt'), value: sandbox.createdAt }] : []),
       ...(sandbox.onTimeout ? [{ label: t('timeout'), value: sandbox.onTimeout }] : []),
     ] },
-    { type: 'heading', level: 2, text: t('tailscaleTitle') },
+    { type: 'heading', level: 2, text: t('credsTitle') },
   ]
+  if (sandbox.credentials.length === 0) blocks.push({ type: 'notice', tone: 'warning', title: t('credsNone'), text: t('credsNoneText') })
+  else blocks.push({ type: 'fields', items: sandbox.credentials.map((credential) => ({
+    label: credential.service,
+    value: credential.outcome === 'bound' ? t('credsBound') : `${credential.outcome || t('credsUnbound')} · ${t('credsUnboundText')}`,
+    tone: credential.outcome === 'bound' ? 'success' : 'warning',
+  })) })
+  blocks.push(
+    { type: 'heading', level: 2, text: t('tailscaleTitle') },
+  )
   if (!tailscale) blocks.push({ type: 'text', muted: true, text: t('tsNotChecked') })
   else if (tailscale.state === 'checking') blocks.push({ type: 'progress', label: t('tsChecking'), since: tailscale.at })
   else if (tailscale.state === 'connected') {
