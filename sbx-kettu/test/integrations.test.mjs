@@ -302,3 +302,68 @@ test('create configures Tailscale and Kettu before cloning with an argument vect
   assert.equal(paired.blocks.some((block) => block.type === 'code' && block.code === pairingLink), false)
   assert.equal([...plugin.storage.values()].some((value) => String(value).includes(pairingLink)), false)
 })
+
+test('a second setup run accepts the address Kettu already lists', async () => {
+  const commands = []
+  const processes = new Map()
+  let nextProcess = 1
+  const settingsFile = JSON.stringify({
+    remote: { name: 'folio', direct: { port: 4567, addresses: ['folio.tailnet.ts.net:4567'] } },
+  })
+  const plugin = loadPlugin('.', {
+    settings,
+    secrets: { dockerPat: 'test-pat' },
+    fetch: (request) => {
+      const token = auth(request)
+      if (token) return token
+      if (request.url === 'https://public-api.docker.com/v0/sandboxes/sbx_1') {
+        return { status: 200, body: { ...sandbox } }
+      }
+      if (request.url === 'https://public-api.docker.com/v0/sandboxes/sbx_1/processes' && request.method === 'POST') {
+        const id = `proc_${nextProcess++}`
+        processes.set(id, request.body.cmd)
+        commands.push(request.body.cmd)
+        return { status: 201, body: { id } }
+      }
+      const output = /\/processes\/(proc_\d+)\/output/.exec(request.url)
+      if (output) {
+        const cmd = processes.get(output[1])
+        const text =
+          cmd[0] === 'tailscale'
+            ? JSON.stringify({ BackendState: 'Running', Self: { DNSName: 'folio.tailnet.ts.net.' } })
+            : cmd[2]?.includes('settings.json')
+              ? settingsFile
+              : ''
+        return {
+          status: 200,
+          body: {
+            chunks: text ? [{ stream: 'stdout', data: Buffer.from(text).toString('base64') }] : [],
+            next_resume_from: '',
+            exited: { exit_code: 0 },
+          },
+        }
+      }
+      throw new Error(`Unexpected request: ${request.method} ${request.url}`)
+    },
+  })
+
+  await plugin.hook('view.action', {
+    view: 'sandbox',
+    action: 'tailscale',
+    row: 'sbx_1',
+    params: { id: 'sbx_1' },
+    values: {},
+    locale: 'en',
+  })
+  for (let turn = 0; turn < 30; turn += 1) await plugin.advance(2000)
+
+  assert.equal(
+    commands.some((cmd) => cmd[1] === 'direct'),
+    false,
+    'kettu lists the address already, so adding it again is not how the setup asks',
+  )
+  const view = await plugin.hook('view.data', { view: 'sandbox', params: { id: 'sbx_1' }, locale: 'en' })
+  assert.equal(view.blocks.some((block) => block.title === 'Kettu setup failed'), false)
+  const address = view.blocks.find((block) => block.type === 'fields' && block.items.some((item) => item.label === 'Kettu address'))
+  assert.equal(address.items[0].value, 'folio.tailnet.ts.net:4567')
+})

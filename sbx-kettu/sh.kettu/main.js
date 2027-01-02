@@ -24,6 +24,7 @@ const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,61}[A-Za-z0-9]$/
 const LOGIN_URL_PATTERN = /https:\/\/login\.tailscale\.com\/a\/[A-Za-z0-9_-]+/
 const KETTU_PAIRING_URL_PATTERN = /https:\/\/kettu\.sh\/pair#[A-Za-z0-9_-]+/
 const KETTU_BIN = '/home/agent/.local/bin/kettu'
+const KETTU_SETTINGS = '/home/agent/.local/share/kettu/settings.json'
 const KETTU_ENV = { HOME: '/home/agent', KETTU_DIRECT_PORT: '4567', KETTU_DIRECT_LISTEN: '127.0.0.1' }
 const DEFAULT_KITS = 'docker.io/antonswebfabrik/vibe-kettu:latest'
 /** Kits that take the sandbox name as their `name` arg, so Kettu lists it instead of the sandbox hostname. */
@@ -1099,6 +1100,24 @@ async function waitForKettu(id) {
   throw new Error('The Kettu host did not become ready')
 }
 
+/**
+ * The addresses already added to the host, read from its settings, so a second setup run says ready
+ * instead of failing on kettu's "This address is already in the list".
+ * @param {string} id
+ * @returns {Promise<string[]>}
+ */
+async function kettuDirectAddresses(id) {
+  const read = await exec(id, ['sh', '-c', `cat ${KETTU_SETTINGS}`], { user: 'agent', env: KETTU_ENV }).catch(() => null)
+  if (!read || read.exitCode !== 0) return []
+  try {
+    const settings = JSON.parse(read.stdout)
+    const addresses = settings?.remote?.direct?.addresses
+    return Array.isArray(addresses) ? addresses.map((entry) => String(entry).toLowerCase()) : []
+  } catch {
+    return []
+  }
+}
+
 /** @param {string} id @param {string} dnsName */
 async function configureKettuHost(id, dnsName) {
   setKettu(id, 'starting')
@@ -1116,8 +1135,11 @@ async function configureKettuHost(id, dnsName) {
     }
     await waitForKettu(id)
     const address = `${dnsName}:4567`
-    const added = await exec(id, [KETTU_BIN, 'direct', 'add', address], { user: 'agent', env: KETTU_ENV })
-    if (added.exitCode !== 0) throw new Error(clip(`${added.stderr}${added.stdout}`.trim(), 300))
+    const listed = async () => (await kettuDirectAddresses(id)).includes(address.toLowerCase())
+    if (!(await listed())) {
+      const added = await exec(id, [KETTU_BIN, 'direct', 'add', address], { user: 'agent', env: KETTU_ENV })
+      if (added.exitCode !== 0 && !(await listed())) throw new Error(clip(`${added.stderr}${added.stdout}`.trim(), 300))
+    }
     setKettu(id, 'ready', { address })
   } catch (error) {
     setKettu(id, 'error', { message: errorMessage(error) })

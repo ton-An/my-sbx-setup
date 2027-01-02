@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sbx-kettu",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "description": "Control Docker Cloud Sandboxes from Kettu, prepare a private Kettu host over Tailscale, and optionally clone a Git repository.",
   "author": {
     "name": "ton-An"
