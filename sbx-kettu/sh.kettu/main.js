@@ -386,6 +386,120 @@ function qrIsNegative(cells) {
   return dark < 25
 }
 
+/** @type {number[]} */
+const PNG_CRC_TABLE = Array.from({ length: 256 }, (_, start) => {
+  let value = start
+  for (let bit = 0; bit < 8; bit += 1) value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1
+  return value >>> 0
+})
+
+/** @param {number[]} bytes */
+function pngCrc32(bytes) {
+  let crc = 0xffffffff
+  for (const byte of bytes) crc = PNG_CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8)
+  return (crc ^ 0xffffffff) >>> 0
+}
+
+/** @param {number[]} bytes */
+function pngAdler32(bytes) {
+  let low = 1
+  let high = 0
+  for (const byte of bytes) {
+    low = (low + byte) % 65521
+    high = (high + low) % 65521
+  }
+  return ((high << 16) | low) >>> 0
+}
+
+/**
+ * @param {string} type
+ * @param {number[]} data
+ * @returns {number[]}
+ */
+function pngChunk(type, data) {
+  const head = /** @type {number[]} */ ([
+    (data.length >>> 24) & 0xff,
+    (data.length >>> 16) & 0xff,
+    (data.length >>> 8) & 0xff,
+    data.length & 0xff,
+  ])
+  const body = head.concat(Array.from(type, (char) => char.charCodeAt(0)), data)
+  const crc = pngCrc32(body.slice(4))
+  return body.concat([(crc >>> 24) & 0xff, (crc >>> 16) & 0xff, (crc >>> 8) & 0xff, crc & 0xff])
+}
+
+/**
+ * A zlib stream of stored blocks, which is all a one-bit bitmap needs and keeps the encoder
+ * dependency-free.
+ * @param {number[]} raw
+ * @returns {number[]}
+ */
+function pngZlib(raw) {
+  /** @type {number[]} */
+  const out = [0x78, 0x01]
+  for (let offset = 0; offset < raw.length || offset === 0; offset += 65535) {
+    const size = Math.min(65535, raw.length - offset)
+    const inverse = size ^ 0xffff
+    out.push(offset + size >= raw.length ? 1 : 0, size & 0xff, (size >>> 8) & 0xff, inverse & 0xff, (inverse >>> 8) & 0xff)
+    for (let index = 0; index < size; index += 1) out.push(raw[offset + index])
+  }
+  const adler = pngAdler32(raw)
+  return out.concat([(adler >>> 24) & 0xff, (adler >>> 16) & 0xff, (adler >>> 8) & 0xff, adler & 0xff])
+}
+
+/**
+ * One-bit grayscale PNG of the code, which a page shows square, unlike half-block text whose
+ * lines the code face spaces apart.
+ * @param {boolean[][]} cells
+ * @param {number} scale
+ * @param {number} quiet
+ * @returns {number[]}
+ */
+function qrPngBytes(cells, scale = 8, quiet = 4) {
+  const rows = cells.length
+  const columns = cells[0].length
+  const side = (Math.max(rows, columns) + quiet * 2) * scale
+  /** @type {number[]} */
+  const raw = []
+  for (let y = 0; y < side; y += 1) {
+    raw.push(0)
+    let byte = 0
+    let bits = 0
+    for (let x = 0; x < side; x += 1) {
+      const column = Math.floor(x / scale) - quiet
+      const row = Math.floor(y / scale) - quiet
+      const dark = row >= 0 && row < rows && column >= 0 && column < columns && cells[row][column]
+      byte = (byte << 1) | (dark ? 0 : 1)
+      bits += 1
+      if (bits === 8) {
+        raw.push(byte)
+        byte = 0
+        bits = 0
+      }
+    }
+    if (bits > 0) raw.push((byte << (8 - bits)) | (0xff >>> bits))
+  }
+  const header = [
+    (side >>> 24) & 0xff, (side >>> 16) & 0xff, (side >>> 8) & 0xff, side & 0xff,
+    (side >>> 24) & 0xff, (side >>> 16) & 0xff, (side >>> 8) & 0xff, side & 0xff,
+    1, 0, 0, 0, 0,
+  ]
+  return [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].concat(
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', pngZlib(raw)),
+    pngChunk('IEND', []),
+  )
+}
+
+/**
+ * @param {boolean[][]} cells
+ * @returns {Promise<string>}
+ */
+async function qrPngDataUrl(cells) {
+  const encoded = await kettu.call('encoding.base64Encode', { bytes: qrPngBytes(cells) })
+  return `data:image/png;base64,${encoded.base64}`
+}
+
 /** @param {string} art @returns {string} */
 function invertQrArt(art) {
   return art.replace(/[\u2580\u2584\u2588 ]/g, (char) =>
@@ -1256,7 +1370,9 @@ async function detailView(id, locale) {
   } else if (kettuHost.state === 'pairing' && kettuHost.link) {
     blocks.push(
       { type: 'notice', tone: 'warning', title: t('kettuPairing'), text: t('kettuPairingHint') },
-      ...(kettuHost.qr ? [{ type: 'code', title: t('kettuQr'), code: kettuHost.qr }] : []),
+      ...(kettuHost.qr
+        ? [{ type: 'image', src: await qrPngDataUrl(qrCells(kettuHost.qr)), alt: t('kettuQr'), caption: t('kettuQr') }]
+        : []),
       { type: 'code', title: t('kettuPair'), code: kettuHost.link },
     )
   } else if (kettuHost.state === 'paired') blocks.push({ type: 'notice', tone: 'success', title: t('kettuPaired'), text: t('kettuPairedText') })
@@ -1388,6 +1504,8 @@ module.exports = {
   extractLoginUrl,
   extractKettuPairingLink,
   extractKettuQr,
+  qrCells,
+  qrPngBytes,
   repoDirectoryFromUrl,
   redact,
   sandboxSummary,

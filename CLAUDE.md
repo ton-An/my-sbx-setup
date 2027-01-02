@@ -168,10 +168,13 @@ git push cloud main        # later: git pull cloud main
   cloud custom secret lists both hosts.
 - Two kits must not write the same file. The Vibe config belongs only in `vibe-config`.
 - Lifecycle hooks only see environment variables that are listed under `env:`.
-- `kettu pair` draws its QR as a negative with a solid border, which scans in a dark terminal and not on a
-  page block's light background. The plugin reads the half-block art back into cells, trims the border, and
-  inverts when the top-left finder has fewer than 25 of its 33 dark cells, so the block shows dark modules on
-  a light quiet zone either way.
+- `kettu pair` draws its QR as a negative with a solid border, and a page's code face gives every text line
+  43 px while painting 25 px of glyph, so the half-block rows arrive with white gaps across every second
+  module row and no scanner reads them; zxing decoded nothing from a real page's copy. The plugin reads the
+  art back into cells, inverts when the top-left finder has fewer than 25 of its 33 dark cells, and sends the
+  matrix as a one-bit grayscale PNG in an `image` block: a `data:` src of about 36 KB, under the 256 KB a
+  page allows, and square, unlike the rows. The encoder is inline (stored-block deflate, CRC32, Adler32);
+  `encoding.base64Encode` does the encoding, so the plugin needs no dependency and no `btoa`.
 - Kettu lists a sandbox under its host's `remote.name`, kept in
   `~/.local/share/kettu/settings.json` and read only when the daemon starts; there is no CLI and no file
   watcher for it. `kettu-host` takes a `name` arg and writes it before `exec kettu run`, and the plugin

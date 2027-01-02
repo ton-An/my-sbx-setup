@@ -8,6 +8,8 @@ global.kettu = {
   on: () => () => {},
 }
 
+const { inflateSync } = require('node:zlib')
+
 const {
   sanitizeHostname,
   validName,
@@ -18,6 +20,8 @@ const {
   extractLoginUrl,
   extractKettuPairingLink,
   extractKettuQr,
+  qrCells,
+  qrPngBytes,
   repoDirectoryFromUrl,
   redact,
   sandboxSummary,
@@ -161,6 +165,59 @@ test('extractKettuQr keeps a code as drawn and flips the negative Kettu prints',
     'Kettu draws light modules as blocks, which only reads on a dark terminal',
   )
   assert.equal(extractKettuQr('Pair with Kettu\n'), null)
+})
+
+function pngMatrix(pngBytes, scale, quiet) {
+  const bytes = Buffer.from(pngBytes)
+  assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+  let offset = 8
+  let width = 0
+  let height = 0
+  let bitmap = Buffer.alloc(0)
+  while (offset < bytes.length) {
+    const length = bytes.readUInt32BE(offset)
+    const type = bytes.subarray(offset + 4, offset + 8).toString('ascii')
+    const data = bytes.subarray(offset + 8, offset + 8 + length)
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0)
+      height = data.readUInt32BE(4)
+      assert.equal(data[8], 1, 'one bit per pixel')
+      assert.equal(data[9], 0, 'grayscale')
+    }
+    if (type === 'IDAT') bitmap = inflateSync(data)
+    offset += 12 + length
+  }
+  const stride = Math.ceil(width / 8) + 1
+  const rows = []
+  for (let y = 0; y < height / scale; y += 1) {
+    const row = []
+    for (let x = 0; x < width / scale; x += 1) {
+      const px = x * scale + Math.floor(scale / 2)
+      const py = y * scale + Math.floor(scale / 2)
+      assert.equal(bitmap[py * stride], 0, 'no row filter')
+      const bit = (bitmap[py * stride + 1 + (px >>> 3)] >>> (7 - (px & 7))) & 1
+      row.push(bit === 0)
+    }
+    rows.push(row)
+  }
+  return { width, height, rows, quiet }
+}
+
+test('the pairing code becomes a square PNG of the same matrix', () => {
+  const matrix = finderQrMatrix()
+  const png = pngMatrix(qrPngBytes(matrix, 8, 4), 8, 4)
+  assert.ok(Buffer.from(qrPngBytes(matrix, 8, 4)).toString('base64').length < 256 * 1024, 'a page image may not pass 256 KB')
+  assert.equal(png.width, png.height, 'a scanner needs a square code')
+  assert.equal(png.width, (21 + 8) * 8)
+  for (let y = 0; y < 21; y += 1) {
+    for (let x = 0; x < 21; x += 1) {
+      assert.equal(png.rows[y + 4][x + 4], matrix[y][x], `module ${x},${y}`)
+    }
+  }
+  for (let index = 0; index < 4; index += 1) {
+    assert.equal(png.rows[index].some(Boolean), false, 'quiet zone on top')
+    assert.equal(png.rows[png.rows.length - 1 - index].some(Boolean), false, 'quiet zone at the bottom')
+  }
 })
 
 test('repoDirectoryFromUrl accepts public Git URLs and derives a safe directory', () => {

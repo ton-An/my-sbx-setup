@@ -24,7 +24,7 @@ The plugin itself runs inside your existing Kettu app. The default `vibe-kettu` 
 5. Open the sandbox under Kettu Hosts and start a Vibe session.
 
 Kettu lists the sandbox under the sandbox name: the plugin passes it as the set's `name` arg, and the kit writes it into the host's `remote.name` before the daemon starts.
-The pairing step shows the QR code `kettu pair` prints, so a phone pairs by scanning it; the link stays below it for desktop. Kettu draws that code light on dark, which leaves the copies unscannable on a page block's light background, so the plugin turns the drawing into dark modules on a light quiet zone.
+The pairing step shows the QR code `kettu pair` prints, so a phone pairs by scanning it; the link stays below it for desktop. The code arrives as an image rather than as the half-block rows `kettu pair` prints: a page's code face draws those rows with white gaps between them, which no scanner reads, and an image stays square.
 Kettu listens on `127.0.0.1:4567` inside the sandbox. Tailscale Serve publishes only that port to your private tailnet. There is no public listener, public ingress, relay or funnel.
 
 ## Light by design
